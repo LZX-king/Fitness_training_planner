@@ -1,0 +1,14 @@
+# ---- Maven ----
+target/
+
+# ---- IntelliJ IDEA ----
+.idea/
+*.iml
+out/
+
+# ---- 运行时产生的用户数据（训练记录 / 所选计划），不应进版本库 ----
+data/
+
+# ---- OS ----
+.DS_Store
+Thumbs.db
