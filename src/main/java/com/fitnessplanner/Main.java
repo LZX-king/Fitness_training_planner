@@ -16,7 +16,7 @@ public class Main {
         ConsoleIO io = new ConsoleIO();
 
         io.println("==========================================");
-        io.println("   Fitness Training Planner  -  Group 7");
+        io.println("   Fitness Training Planner 薄肌俱乐部 - Group 7");
         io.println("==========================================");
 
         Optional<UserProfile> profile = new ProfileSetupScreen(io).run();
@@ -30,6 +30,6 @@ public class Main {
         io.printHeading("Your training profile");
         io.println(profile.get().toSummary());
         io.println();
-        io.println("Next step: matching training plans (FR-1.2).");
+        io.println("Next step: matching training plans.");
     }
 }
