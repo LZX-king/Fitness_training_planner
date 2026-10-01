@@ -3,6 +3,7 @@ package com.fitnessplanner.ui;
 import java.io.PrintStream;
 import java.util.NoSuchElementException;
 import java.util.Optional;
+import java.util.OptionalDouble;
 import java.util.OptionalInt;
 import java.util.Scanner;
 
@@ -112,7 +113,67 @@ public class ConsoleIO {
         }
     }
 
+    /**
+     * 读取一行必填文本，空白输入会被拒绝并要求重新输入。
+     *
+     * @return 用户输入的内容；用户退出或输入流结束时返回 empty
+     */
+    public Optional<String> readNonBlankLine(String prompt) {
+        while (true) {
+            Optional<String> input = readLine(prompt);
+            if (input.isEmpty()) {
+                return Optional.empty();
+            }
+            if (input.get().isEmpty()) {
+                println("Invalid input: nothing was entered. Please type something.");
+                continue;
+            }
+            return input;
+        }
+    }
+
+    /**
+     * 读取一个落在 [min, max] 内的数值，允许小数。
+     * 解析失败或超出范围时给出提示并要求重新输入。
+     *
+     * @return 用户输入的数值；用户退出或输入流结束时返回 empty
+     */
+    public OptionalDouble readDoubleInRange(String prompt, double min, double max) {
+        while (true) {
+            Optional<String> input = readLine(prompt + " [" + format(min) + "-" + format(max) + "]");
+            if (input.isEmpty()) {
+                return OptionalDouble.empty();
+            }
+
+            String value = input.get();
+            if (value.isEmpty()) {
+                println("Invalid input: nothing was entered. Please try again.");
+                continue;
+            }
+
+            double number;
+            try {
+                number = Double.parseDouble(value);
+            } catch (NumberFormatException e) {
+                println("Invalid input: \"" + value + "\" is not a number. Please try again.");
+                continue;
+            }
+
+            if (number < min || number > max) {
+                println("Invalid input: " + format(number) + " is out of range. "
+                        + "Please enter a value between " + format(min) + " and " + format(max) + ".");
+                continue;
+            }
+            return OptionalDouble.of(number);
+        }
+    }
+
     private boolean isQuit(String value) {
         return value.equalsIgnoreCase(QUIT_KEY) || value.equalsIgnoreCase(QUIT_WORD);
+    }
+
+    /** 整数按整数样式输出，避免提示里出现 "30.0-300.0" 这类范围。 */
+    private static String format(double value) {
+        return value == Math.rint(value) ? String.valueOf((long) value) : String.valueOf(value);
     }
 }

@@ -22,6 +22,19 @@ public enum ExperienceLevel implements MenuOption {
     @Override public String getDescription() { return description; }
     public int getRank() { return rank; }
 
+    /**
+     * 按 code 查找，忽略大小写。计划数据文件里存的是 code 而不是 label，
+     * 这样文案改动不会影响数据读取。找不到时抛异常，不返回 null。
+     */
+    public static ExperienceLevel fromCode(String code) {
+        for (ExperienceLevel level : values()) {
+            if (level.code.equalsIgnoreCase(code)) {
+                return level;
+            }
+        }
+        throw new IllegalArgumentException("Unknown experience level code: " + code);
+    }
+
     // 是否达到某等级要求
     public boolean meetsRequirement(ExperienceLevel required) {
         return this.rank >= required.rank;

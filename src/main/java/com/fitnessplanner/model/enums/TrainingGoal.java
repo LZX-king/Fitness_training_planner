@@ -30,5 +30,18 @@ public enum TrainingGoal implements MenuOption {
     @Override public String getLabel() { return label; }
     @Override public String getDescription() { return description; }
 
+    /**
+     * 按 code 查找，忽略大小写。计划数据文件里存的是 code 而不是 label，
+     * 这样文案改动不会影响数据读取。找不到时抛异常，不返回 null。
+     */
+    public static TrainingGoal fromCode(String code) {
+        for (TrainingGoal goal : values()) {
+            if (goal.code.equalsIgnoreCase(code)) {
+                return goal;
+            }
+        }
+        throw new IllegalArgumentException("Unknown training goal code: " + code);
+    }
+
     @Override public String toString() { return label; }
 }
