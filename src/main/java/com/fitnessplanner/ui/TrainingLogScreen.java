@@ -8,6 +8,7 @@ import com.fitnessplanner.model.PlanDay;
 import com.fitnessplanner.model.SetResult;
 import com.fitnessplanner.model.TrainingPlan;
 import com.fitnessplanner.model.TrainingSession;
+import com.fitnessplanner.service.TrainingFeedbackService;
 import com.fitnessplanner.service.TrainingLogService;
 
 import java.time.LocalDate;
@@ -41,10 +42,13 @@ public class TrainingLogScreen {
 
     private final ConsoleIO io;
     private final TrainingLogService service;
+    private final TrainingFeedbackScreen feedbackScreen;
 
     public TrainingLogScreen(ConsoleIO io, TrainingLogService service) {
         this.io = io;
         this.service = service;
+        // 反馈界面复用同一个 ConsoleIO 与服务；构造方法签名保持不变，由本类自行装配
+        this.feedbackScreen = new TrainingFeedbackScreen(io, service, new TrainingFeedbackService());
     }
 
     /**
@@ -81,6 +85,9 @@ public class TrainingLogScreen {
         io.println();
         io.println("Training session saved.");
         io.println("Session ID: " + session.getSessionId());
+
+        // 只有保存成功后才显示反馈；取消、全部跳过或保存失败都不会走到这里
+        feedbackScreen.showFeedback(session);
     }
 
     /**
