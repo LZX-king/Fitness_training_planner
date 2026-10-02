@@ -8,9 +8,11 @@ import com.fitnessplanner.repository.file.CsvPlanRepository;
 import com.fitnessplanner.repository.file.FilePlanSelectionStore;
 import com.fitnessplanner.service.BodyMetricsAdvisor;
 import com.fitnessplanner.service.PlanMatcher;
+import com.fitnessplanner.service.TrainingResourceAdvisor;
 import com.fitnessplanner.ui.ConsoleIO;
 import com.fitnessplanner.ui.PlanListScreen;
 import com.fitnessplanner.ui.ProfileSetupScreen;
+import com.fitnessplanner.ui.ResourceListScreen;
 
 import java.util.Optional;
 
@@ -44,6 +46,8 @@ public class Main {
         PlanMatcher matcher = new PlanMatcher(planRepository);
         BodyMetricsAdvisor advisor = new BodyMetricsAdvisor();
         PlanListScreen planListScreen = new PlanListScreen(io, matcher, advisor);
+        ResourceListScreen resourceListScreen =
+                new ResourceListScreen(io, new TrainingResourceAdvisor());
 
         printPreviousSelection(io, selectionStore);
 
@@ -66,6 +70,7 @@ public class Main {
         }
 
         saveSelection(io, selectionStore, chosen.get(), profile.get());
+        resourceListScreen.run(profile.get());
         io.println();
         io.println("Goodbye.");
     }
