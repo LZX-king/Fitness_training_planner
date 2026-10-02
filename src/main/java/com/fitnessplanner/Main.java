@@ -6,11 +6,14 @@ import com.fitnessplanner.model.TrainingPlan;
 import com.fitnessplanner.model.UserProfile;
 import com.fitnessplanner.repository.file.CsvPlanRepository;
 import com.fitnessplanner.repository.file.FilePlanSelectionStore;
+import com.fitnessplanner.repository.file.FileTrainingSessionStore;
 import com.fitnessplanner.service.BodyMetricsAdvisor;
 import com.fitnessplanner.service.PlanMatcher;
+import com.fitnessplanner.service.TrainingLogService;
 import com.fitnessplanner.ui.ConsoleIO;
 import com.fitnessplanner.ui.PlanListScreen;
 import com.fitnessplanner.ui.ProfileSetupScreen;
+import com.fitnessplanner.ui.TrainingLogScreen;
 
 import java.util.Optional;
 
@@ -18,6 +21,10 @@ import java.util.Optional;
  * 程序入口，同时也是各层对象的装配点：
  * 这里new出具体的仓库实现，再注入给服务层与界面层，
  * 上层只依赖接口，换数据来源（Project 2 换成 Derby）时只改这里。
+ * <p>
+ * 启动后进入主菜单：选择/更换计划、记录训练、查看历史、更正记录。
+ * 所有选项共用同一个 ConsoleIO 和同一组服务与界面对象；
+ * 任何一步取消都回到主菜单，在主菜单输入 Q 或输入流结束才退出。
  */
 public class Main {
 
@@ -45,12 +52,53 @@ public class Main {
         BodyMetricsAdvisor advisor = new BodyMetricsAdvisor();
         PlanListScreen planListScreen = new PlanListScreen(io, matcher, advisor);
 
+        FileTrainingSessionStore sessionStore = new FileTrainingSessionStore();
+        TrainingLogService logService = new TrainingLogService(planRepository, selectionStore, sessionStore);
+        TrainingLogScreen logScreen = new TrainingLogScreen(io, logService);
+
         printPreviousSelection(io, selectionStore);
 
+        while (true) {
+            printMainMenu(io);
+            Optional<String> input = io.readLine("Your choice");
+            if (input.isEmpty()) {
+                // 输入 Q / quit，或输入流结束
+                break;
+            }
+
+            switch (input.get()) {
+                case "1" -> choosePlan(io, planListScreen, selectionStore);
+                case "2" -> logScreen.recordSession();
+                case "3" -> logScreen.showHistory();
+                case "4" -> logScreen.correctSession();
+                default -> io.println("Invalid input: \"" + input.get() + "\" is not one of the options above. "
+                        + "Please enter 1, 2, 3, 4 or " + ConsoleIO.QUIT_KEY + ".");
+            }
+        }
+
+        io.println();
+        io.println("Goodbye.");
+    }
+
+    private static void printMainMenu(ConsoleIO io) {
+        io.printHeading("Main menu");
+        io.println("  1. Choose or change training plan");
+        io.println("  2. Record a training session");
+        io.println("  3. View training history");
+        io.println("  4. Correct a training session");
+        io.println("  " + ConsoleIO.QUIT_KEY + ". Quit");
+    }
+
+    /**
+     * 选项 1：复用资料收集与计划选择流程，成功后保存为当前选定计划。
+     * 中途退出时不保存，直接回到主菜单。
+     */
+    private static void choosePlan(ConsoleIO io, PlanListScreen planListScreen,
+                                   FilePlanSelectionStore selectionStore) {
         Optional<UserProfile> profile = new ProfileSetupScreen(io).run();
         if (profile.isEmpty()) {
             io.println();
-            io.println("Goodbye.");
+            io.println("Plan selection cancelled.");
             return;
         }
 
@@ -61,13 +109,11 @@ public class Main {
         Optional<TrainingPlan> chosen = planListScreen.run(profile.get());
         if (chosen.isEmpty()) {
             io.println();
-            io.println("No plan selected. Goodbye.");
+            io.println("Plan selection cancelled.");
             return;
         }
 
         saveSelection(io, selectionStore, chosen.get(), profile.get());
-        io.println();
-        io.println("Goodbye.");
     }
 
     /** 有存档就先打个招呼，让用户知道上次选了什么。 */
@@ -82,21 +128,29 @@ public class Main {
         io.println("  saved " + saved.get().getFormattedTimestamp());
     }
 
-    private static void saveSelection(ConsoleIO io,
-                                      FilePlanSelectionStore store,
-                                      TrainingPlan plan,
-                                      UserProfile profile) {
+    /**
+     * 保存选定计划；失败时只显示原因，不显示成功信息。
+     *
+     * @return 保存成功时为 true
+     */
+    private static boolean saveSelection(ConsoleIO io,
+                                         FilePlanSelectionStore store,
+                                         TrainingPlan plan,
+                                         UserProfile profile) {
         try {
             store.save(SelectedPlan.now(plan, profile.getName()));
-            io.printHeading("Plan selected");
-            io.println(plan.getLabel());
-            io.println(plan.toSummary());
-            io.println();
-            io.println("Saved to: " + store.getFile().toAbsolutePath());
         } catch (PlanDataException e) {
             io.println();
             io.println("Your plan was selected but could not be saved.");
             io.println("Reason: " + e.getMessage());
+            return false;
         }
+
+        io.printHeading("Plan selected");
+        io.println(plan.getLabel());
+        io.println(plan.toSummary());
+        io.println();
+        io.println("Saved to: " + store.getFile().toAbsolutePath());
+        return true;
     }
 }
