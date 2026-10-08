@@ -11,12 +11,14 @@ import com.fitnessplanner.repository.file.FileTrainingSessionStore;
 import com.fitnessplanner.service.BodyMetricsAdvisor;
 import com.fitnessplanner.service.DietTipProvider;
 import com.fitnessplanner.service.PlanMatcher;
+import com.fitnessplanner.service.TrainingFeedbackService;
 import com.fitnessplanner.service.TrainingLogService;
 import com.fitnessplanner.service.TrainingResourceAdvisor;
 import com.fitnessplanner.ui.ConsoleIO;
 import com.fitnessplanner.ui.DietTipScreen;
 import com.fitnessplanner.ui.PlanListScreen;
 import com.fitnessplanner.ui.ProfileSetupScreen;
+import com.fitnessplanner.ui.TrainingFeedbackScreen;
 import com.fitnessplanner.ui.TrainingLogScreen;
 import com.fitnessplanner.ui.ResourceListScreen;
 
@@ -62,7 +64,9 @@ public class Main {
 
         FileTrainingSessionStore sessionStore = new FileTrainingSessionStore();
         TrainingLogService logService = new TrainingLogService(planRepository, selectionStore, sessionStore);
-        TrainingLogScreen logScreen = new TrainingLogScreen(io, logService);
+        TrainingFeedbackScreen feedbackScreen =
+                new TrainingFeedbackScreen(io, logService, new TrainingFeedbackService());
+        TrainingLogScreen logScreen = new TrainingLogScreen(io, logService, feedbackScreen);
         DietTipScreen dietTipScreen = new DietTipScreen(io, logService, new DietTipProvider());
 
         printPreviousSelection(io, selectionStore);
@@ -144,9 +148,21 @@ public class Main {
         }
     }
 
-    /** 有存档就先打个招呼，让用户知道上次选了什么。 */
+    /**
+     * 有存档就先打个招呼，让用户知道上次选了什么。
+     * 存档损坏时只说明原因并继续进入主菜单，不自动删除、重置或覆盖那个文件。
+     */
     private static void printPreviousSelection(ConsoleIO io, FilePlanSelectionStore store) {
-        Optional<SelectedPlan> saved = store.load();
+        Optional<SelectedPlan> saved;
+        try {
+            saved = store.load();
+        } catch (PlanDataException e) {
+            io.println();
+            io.println("Could not read your saved plan selection.");
+            io.println("Reason: " + e.getMessage());
+            io.println("The file was left unchanged; choose option 1 to select a plan.");
+            return;
+        }
         if (saved.isEmpty()) {
             return;
         }

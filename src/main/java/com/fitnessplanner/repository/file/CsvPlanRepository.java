@@ -9,10 +9,12 @@ import com.fitnessplanner.model.enums.TrainingGoal;
 import com.fitnessplanner.repository.PlanRepository;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * 从随包 CSV 读取预设计划的具体实现。
@@ -59,12 +61,26 @@ public class CsvPlanRepository extends AbstractCsvRepository implements PlanRepo
 
         Map<String, Map<Integer, List<Exercise>>> exercisesByDay = new LinkedHashMap<>();
         Map<String, Map<Integer, String>> themeByDay = new LinkedHashMap<>();
+        Set<String> exerciseIds = new HashSet<>();
 
         for (String[] row : table.rows()) {
             String planId = table.field(row, "plan_id");
             int dayNumber = table.intField(row, "day");
 
+            // exercise_id 是记录动作的稳定依据：必须非空且在整个预设数据中唯一，
+            // 否则训练记录会指向不确定的动作
+            String exerciseId = table.field(row, "exercise_id").trim();
+            if (exerciseId.isEmpty()) {
+                throw new PlanDataException("Missing exercise_id for plan " + planId
+                        + " day " + dayNumber + " in " + EXERCISES_RESOURCE + ".");
+            }
+            if (!exerciseIds.add(exerciseId)) {
+                throw new PlanDataException("Duplicate exercise_id in " + EXERCISES_RESOURCE
+                        + ": " + exerciseId + ".");
+            }
+
             Exercise exercise = new Exercise(
+                    exerciseId,
                     table.field(row, "exercise_name"),
                     table.intField(row, "sets"),
                     table.intField(row, "amount"),

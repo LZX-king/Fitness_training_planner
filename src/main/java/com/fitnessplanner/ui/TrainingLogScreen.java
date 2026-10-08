@@ -8,7 +8,6 @@ import com.fitnessplanner.model.PlanDay;
 import com.fitnessplanner.model.SetResult;
 import com.fitnessplanner.model.TrainingPlan;
 import com.fitnessplanner.model.TrainingSession;
-import com.fitnessplanner.service.TrainingFeedbackService;
 import com.fitnessplanner.service.TrainingLogService;
 
 import java.time.LocalDate;
@@ -44,11 +43,11 @@ public class TrainingLogScreen {
     private final TrainingLogService service;
     private final TrainingFeedbackScreen feedbackScreen;
 
-    public TrainingLogScreen(ConsoleIO io, TrainingLogService service) {
+    public TrainingLogScreen(ConsoleIO io, TrainingLogService service, TrainingFeedbackScreen feedbackScreen) {
         this.io = io;
         this.service = service;
-        // 反馈界面复用同一个 ConsoleIO 与服务；构造方法签名保持不变，由本类自行装配
-        this.feedbackScreen = new TrainingFeedbackScreen(io, service, new TrainingFeedbackService());
+        // 反馈界面由装配点（Main）创建后注入；本类只负责在保存成功后调用它
+        this.feedbackScreen = feedbackScreen;
     }
 
     /**

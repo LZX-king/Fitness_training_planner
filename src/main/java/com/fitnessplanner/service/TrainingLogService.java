@@ -29,8 +29,8 @@ import java.util.Optional;
  * 记录里保存动作名称与原计划单位的快照：计划数据以后改动，历史记录仍能读懂。
  * 实际组数与每组数量都由用户录入，不要求与计划的 sets/amount 一致。
  * <p>
- * 待对接：动作 ID 需要 CSV 的 order 列，但当前 {@link Exercise} 没有该字段，
- * 这里暂用「当天动作列表位置 + 1」代替；双方确定共享文件负责人后再改读 CSV order。
+ * 动作 ID 直接来自预设数据的 exercise_id（{@link Exercise#getExerciseId()}），
+ * 与动作在计划中的位置无关，CSV 行顺序调整也不会改变已保存记录的含义。
  */
 public class TrainingLogService {
 
@@ -159,7 +159,7 @@ public class TrainingLogService {
             for (int i = 0; i < amounts.size(); i++) {
                 sets.add(new SetResult(i + 1, amounts.get(i)));
             }
-            results.add(new ExerciseResult(exerciseId(plan.getId(), dayNumber, exerciseNumber),
+            results.add(new ExerciseResult(exercise.getExerciseId(),
                     exercise.getName(), exercise.getUnit(), sets));
         }
         return results;
@@ -207,13 +207,4 @@ public class TrainingLogService {
         }
     }
 
-    /**
-     * 计划动作的临时 ID：planId + "-D" + 训练日 + "-E" + 当天动作序号，例如 PF01-D1-E1。
-     * <p>
-     * 待对接：CSV 的 order 列尚未进入 {@link Exercise}，暂以当天动作列表位置代替，
-     * 不使用 sourceId（同一动作会在计划内重复出现）。
-     */
-    private static String exerciseId(String planId, int dayNumber, int exerciseNumber) {
-        return planId + "-D" + dayNumber + "-E" + exerciseNumber;
-    }
 }
