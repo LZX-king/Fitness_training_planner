@@ -4,8 +4,13 @@ import com.fitnessplanner.exception.InvalidInputException;
 import com.fitnessplanner.model.ExerciseResult;
 import com.fitnessplanner.model.TrainingSession;
 
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.temporal.TemporalAdjusters;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -72,5 +77,65 @@ public class TrainingFeedbackService {
         }
         return String.format("You have recorded %d sessions. Keeping this record going is a habit worth having.",
                 totalSessionCount);
+    }
+
+    /** 本周的训练完成情况；completedDays 是真实完成天数，可超过 plannedDaysPerWeek，不截断。 */
+    public record WeeklyProgress(int completedDays, int plannedDaysPerWeek) {
+    }
+
+    /**
+     * 统计 referenceDate 所在自然周（周一至周日）内、与 savedSession 同一计划且截至
+     * referenceDate 已完成的训练日数。
+     * <p>
+     * 统计前先按 sessionId 去重（savedSession 对自己的 ID 优先，历史中的重复 ID 只取首次出现），
+     * 再按日期去重：同一天有多条记录仍只算一天。只统计计划 ID 与 savedSession 相同、
+     * 且落在本周周一至 referenceDate 之间的日期；之后的未来日期、其他计划的记录以及
+     * 各组实际数量都不参与计算。savedSession 即使不在 history 里也会被纳入。
+     * <p>
+     * 本方法不读写存储，也从不调用 {@link LocalDate#now()}——当前日期由调用方通过
+     * referenceDate 传入，便于跨周、跨年测试与复用。
+     *
+     * @param savedSession      刚保存的记录，用于确定计划 ID，并作为其自身 ID 的首选版本
+     * @param history           历史记录（通常来自 {@link TrainingLogService#history()}），可为 null，按空列表处理
+     * @param plannedDaysPerWeek 计划每周训练天数，合法范围 1-7
+     * @param referenceDate     判定"本周"的基准日期
+     * @return 本周去重后的完成天数与计划天数
+     * @throws InvalidInputException savedSession 或 referenceDate 为 null，或 plannedDaysPerWeek 不在 1-7
+     */
+    public WeeklyProgress summarizeWeek(TrainingSession savedSession, List<TrainingSession> history,
+                                        int plannedDaysPerWeek, LocalDate referenceDate) {
+        if (savedSession == null) {
+            throw new InvalidInputException("A training session is required to summarize the week.");
+        }
+        if (referenceDate == null) {
+            throw new InvalidInputException("A reference date is required to summarize the week.");
+        }
+        if (plannedDaysPerWeek < 1 || plannedDaysPerWeek > 7) {
+            throw new InvalidInputException("Planned training days per week must be between 1 and 7, but was "
+                    + plannedDaysPerWeek + ".");
+        }
+
+        LocalDate monday = referenceDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+
+        Map<String, TrainingSession> byId = new LinkedHashMap<>();
+        byId.put(savedSession.getSessionId(), savedSession);
+        if (history != null) {
+            for (TrainingSession session : history) {
+                if (session != null) {
+                    byId.putIfAbsent(session.getSessionId(), session);
+                }
+            }
+        }
+
+        Set<LocalDate> completedDates = new LinkedHashSet<>();
+        for (TrainingSession session : byId.values()) {
+            LocalDate date = session.getDate();
+            if (session.getPlanId().equals(savedSession.getPlanId())
+                    && !date.isBefore(monday) && !date.isAfter(referenceDate)) {
+                completedDates.add(date);
+            }
+        }
+
+        return new WeeklyProgress(completedDates.size(), plannedDaysPerWeek);
     }
 }

@@ -11,9 +11,11 @@ import java.io.IOException;
 import java.io.Reader;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -64,13 +66,36 @@ public final class FileTrainingSessionStore implements TrainingSessionStore {
             }
         }
 
+        Path temp = null;
         try {
             Files.createDirectories(directory);
-            try (Writer writer = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
+            // 先写目标目录内的本次专用临时文件，完整写入并关闭后再整体替换目标文件：
+            // 中途失败时已有记录保持原样，新记录也不会留下可见的半成品（临时文件后缀为 .tmp）
+            temp = Files.createTempFile(directory, session.getSessionId() + "-", ".tmp");
+            try (Writer writer = Files.newBufferedWriter(temp, StandardCharsets.UTF_8)) {
                 values.store(writer, "Fitness Training Planner session");
             }
+            Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } catch (AtomicMoveNotSupportedException e) {
+            // 不支持原子替换的文件系统：明确失败并保留原记录，不回退为直接覆盖
+            throw new PlanDataException("Could not save training session to " + file
+                    + ": this filesystem does not support an atomic replace, so the file was left unchanged.", e);
         } catch (IOException e) {
             throw new PlanDataException("Could not save training session to " + file + ".", e);
+        } finally {
+            deleteTempQuietly(temp);
+        }
+    }
+
+    /** 只清理本次 save() 自己创建的临时文件；清理失败不掩盖原始异常，也不动任何已有记录。 */
+    private static void deleteTempQuietly(Path temp) {
+        if (temp == null) {
+            return;
+        }
+        try {
+            Files.deleteIfExists(temp);
+        } catch (IOException e) {
+            // 残留的 .tmp 不会被 findAll()/findById() 当作训练记录，可安全忽略
         }
     }
 
