@@ -1,5 +1,6 @@
 package com.fitnessplanner;
 
+import com.fitnessplanner.exception.InvalidInputException;
 import com.fitnessplanner.exception.PlanDataException;
 import com.fitnessplanner.model.SelectedPlan;
 import com.fitnessplanner.model.TrainingPlan;
@@ -11,11 +12,13 @@ import com.fitnessplanner.service.BodyMetricsAdvisor;
 import com.fitnessplanner.service.DietTipProvider;
 import com.fitnessplanner.service.PlanMatcher;
 import com.fitnessplanner.service.TrainingLogService;
+import com.fitnessplanner.service.TrainingResourceAdvisor;
 import com.fitnessplanner.ui.ConsoleIO;
 import com.fitnessplanner.ui.DietTipScreen;
 import com.fitnessplanner.ui.PlanListScreen;
 import com.fitnessplanner.ui.ProfileSetupScreen;
 import com.fitnessplanner.ui.TrainingLogScreen;
+import com.fitnessplanner.ui.ResourceListScreen;
 
 import java.util.Optional;
 
@@ -24,7 +27,8 @@ import java.util.Optional;
  * 这里new出具体的仓库实现，再注入给服务层与界面层，
  * 上层只依赖接口，换数据来源（Project 2 换成 Derby）时只改这里。
  * <p>
- * 启动后进入主菜单：选择/更换计划、记录训练、查看历史、更正记录、查看饮食提示。
+ * 启动后进入主菜单：选择/更换计划、记录训练、查看历史、更正记录、
+ * 查看饮食提示和训练创作者资源。
  * 所有选项共用同一个 ConsoleIO 和同一组服务与界面对象；
  * 任何一步取消都回到主菜单，在主菜单输入 Q 或输入流结束才退出。
  */
@@ -53,6 +57,8 @@ public class Main {
         PlanMatcher matcher = new PlanMatcher(planRepository);
         BodyMetricsAdvisor advisor = new BodyMetricsAdvisor();
         PlanListScreen planListScreen = new PlanListScreen(io, matcher, advisor);
+        ResourceListScreen resourceListScreen =
+                new ResourceListScreen(io, new TrainingResourceAdvisor());
 
         FileTrainingSessionStore sessionStore = new FileTrainingSessionStore();
         TrainingLogService logService = new TrainingLogService(planRepository, selectionStore, sessionStore);
@@ -70,13 +76,14 @@ public class Main {
             }
 
             switch (input.get()) {
-                case "1" -> choosePlan(io, planListScreen, selectionStore);
+                case "1" -> choosePlan(io, planListScreen, selectionStore, resourceListScreen);
                 case "2" -> logScreen.recordSession();
                 case "3" -> logScreen.showHistory();
                 case "4" -> logScreen.correctSession();
                 case "5" -> dietTipScreen.showTips();
+                case "6" -> showResources(io, resourceListScreen, logService);
                 default -> io.println("Invalid input: \"" + input.get() + "\" is not one of the options above. "
-                        + "Please enter 1, 2, 3, 4, 5 or " + ConsoleIO.QUIT_KEY + ".");
+                        + "Please enter 1, 2, 3, 4, 5, 6 or " + ConsoleIO.QUIT_KEY + ".");
             }
         }
 
@@ -91,6 +98,7 @@ public class Main {
         io.println("  3. View training history");
         io.println("  4. Correct a training session");
         io.println("  5. View diet tips");
+        io.println("  6. View YouTube training creators");
         io.println("  " + ConsoleIO.QUIT_KEY + ". Quit");
     }
 
@@ -99,7 +107,8 @@ public class Main {
      * 中途退出时不保存，直接回到主菜单。
      */
     private static void choosePlan(ConsoleIO io, PlanListScreen planListScreen,
-                                   FilePlanSelectionStore selectionStore) {
+                                   FilePlanSelectionStore selectionStore,
+                                   ResourceListScreen resourceListScreen) {
         Optional<UserProfile> profile = new ProfileSetupScreen(io).run();
         if (profile.isEmpty()) {
             io.println();
@@ -118,7 +127,21 @@ public class Main {
             return;
         }
 
-        saveSelection(io, selectionStore, chosen.get(), profile.get());
+        if (saveSelection(io, selectionStore, chosen.get(), profile.get())) {
+            resourceListScreen.run(profile.get());
+        }
+    }
+
+    /** 让用户在重启后也能按已选计划的目标和等级查看创作者资源。 */
+    private static void showResources(ConsoleIO io, ResourceListScreen resourceListScreen,
+                                      TrainingLogService logService) {
+        try {
+            resourceListScreen.run(logService.getSelectedPlan());
+        } catch (InvalidInputException | PlanDataException e) {
+            io.println();
+            io.println("Could not show training creators.");
+            io.println("Reason: " + e.getMessage());
+        }
     }
 
     /** 有存档就先打个招呼，让用户知道上次选了什么。 */
