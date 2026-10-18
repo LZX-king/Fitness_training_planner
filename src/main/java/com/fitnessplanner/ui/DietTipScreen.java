@@ -40,6 +40,7 @@ public class DietTipScreen {
         io.printHeading("Diet tips");
         io.println("Selected plan: " + plan.getId() + " " + plan.getName());
         io.println("Training goal: " + plan.getGoal().getLabel());
+        io.println("These are general diet tips, not personalised nutrition or medical advice.");
         io.println();
 
         List<String> tips = provider.advise(plan.getGoal());
