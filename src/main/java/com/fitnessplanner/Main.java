@@ -2,6 +2,7 @@ package com.fitnessplanner;
 
 import com.fitnessplanner.exception.InvalidInputException;
 import com.fitnessplanner.exception.PlanDataException;
+import com.fitnessplanner.gui.GuiLauncher;
 import com.fitnessplanner.model.SelectedPlan;
 import com.fitnessplanner.model.TrainingPlan;
 import com.fitnessplanner.model.UserProfile;
@@ -29,7 +30,8 @@ import java.util.Optional;
  * 这里new出具体的仓库实现，再注入给服务层与界面层，
  * 上层只依赖接口，换数据来源（Project 2 换成 Derby）时只改这里。
  * <p>
- * 启动后进入主菜单：选择/更换计划、记录训练、查看历史、更正记录、
+ * 默认启动 Swing 图形界面；加 --cui 参数时运行原来的控制台流程：
+ * 选择/更换计划、记录训练、查看历史、更正记录、
  * 查看饮食提示和训练创作者资源。
  * 所有选项共用同一个 ConsoleIO 和同一组服务与界面对象；
  * 任何一步取消都回到主菜单，在主菜单输入 Q 或输入流结束才退出。
@@ -37,6 +39,23 @@ import java.util.Optional;
 public class Main {
 
     public static void main(String[] args) {
+        if (hasArgument(args, "--cui")) {
+            runConsole();
+        } else {
+            GuiLauncher.launch();
+        }
+    }
+
+    private static boolean hasArgument(String[] args, String expected) {
+        for (String arg : args) {
+            if (expected.equalsIgnoreCase(arg)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void runConsole() {
         ConsoleIO io = new ConsoleIO();
 
         io.println("==========================================");
