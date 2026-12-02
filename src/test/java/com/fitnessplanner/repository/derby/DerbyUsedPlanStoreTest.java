@@ -14,6 +14,7 @@ import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertThrows;
 
 public class DerbyUsedPlanStoreTest {
     @Test
@@ -89,5 +90,22 @@ public class DerbyUsedPlanStoreTest {
                 .findFirst().orElseThrow().sessionCount());
         assertEquals(1, used.stream().filter(plan -> plan.planId().equals("BM01"))
                 .findFirst().orElseThrow().sessionCount());
+    }
+
+    @Test
+    public void ratingPersistsAcrossReopenAndCannotCreateAnUnusedPlan() throws Exception {
+        var database = Files.createTempDirectory("rated-plans-").resolve("db");
+        var selection = new DerbyPlanSelectionStore(database);
+        new DerbyTrainingSessionStore(database);
+        selection.save(new SelectedPlan("PF01", "First", "Tester",
+                java.time.LocalDateTime.of(2026, 12, 1, 10, 0)));
+        var used = new DerbyUsedPlanStore(database);
+        used.rate("PF01", 5);
+        assertEquals(Integer.valueOf(5), new DerbyUsedPlanStore(database).findAll().get(0).rating());
+        used.rate("PF01", 0);
+        assertEquals(Integer.valueOf(0), new DerbyUsedPlanStore(database).findAll().get(0).rating());
+        assertThrows(IllegalArgumentException.class, () -> used.rate("PF01", 6));
+        assertThrows(IllegalArgumentException.class, () -> used.rate("BM01", 3));
+        assertEquals(1, used.findAll().size());
     }
 }

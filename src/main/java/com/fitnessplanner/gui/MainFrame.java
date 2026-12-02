@@ -1,6 +1,7 @@
 package com.fitnessplanner.gui;
 
 import com.fitnessplanner.gui.screens.HistoryScreen;
+import com.fitnessplanner.gui.screens.CalendarScreen;
 import com.fitnessplanner.gui.screens.HomeScreen;
 import com.fitnessplanner.gui.screens.LogScreen;
 import com.fitnessplanner.gui.screens.PlanScreen;
@@ -103,6 +104,7 @@ public final class MainFrame extends JFrame implements ScreenNavigator {
             case PLAN -> new PlanScreen(context, this);
             case LOG -> new LogScreen(context, this);
             case HISTORY -> new HistoryScreen(context, this);
+            case CALENDAR -> new CalendarScreen(context, this);
             case TIPS -> new TipsScreen(context, this);
             case RESOURCES -> new ResourcesScreen(context, this);
         };

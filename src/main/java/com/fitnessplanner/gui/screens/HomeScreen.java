@@ -177,6 +177,9 @@ public final class HomeScreen extends ScreenPanel {
         JButton history = Theme.secondaryButton("View history");
         history.addActionListener(e -> navigator.showScreen(Screen.HISTORY));
 
+        JButton calendar = Theme.secondaryButton("Training calendar");
+        calendar.addActionListener(e -> navigator.showScreen(Screen.CALENDAR));
+
         JButton tips = Theme.secondaryButton("Diet tips");
         tips.addActionListener(e -> navigator.showScreen(Screen.TIPS));
 
@@ -184,6 +187,7 @@ public final class HomeScreen extends ScreenPanel {
         creators.addActionListener(e -> navigator.showScreen(Screen.RESOURCES));
 
         panel.add(history);
+        panel.add(calendar);
         panel.add(tips);
         panel.add(creators);
         return panel;

@@ -145,4 +145,22 @@ public final class DerbyUsedPlanStore implements UsedPlanStore {
             throw new PlanDataException("Could not read used plan history.", e);
         }
     }
+
+    @Override
+    public void rate(String planId, int stars) {
+        if (planId == null || planId.isBlank() || stars < 0 || stars > 5) {
+            throw new IllegalArgumentException("Choose a used plan and a rating from 0 to 5.");
+        }
+        try (Connection connection = DriverManager.getConnection(url);
+             PreparedStatement update = connection.prepareStatement(
+                     "UPDATE user_plan SET rating = ? WHERE plan_id = ?")) {
+            update.setInt(1, stars);
+            update.setString(2, planId);
+            if (update.executeUpdate() == 0) {
+                throw new IllegalArgumentException("This plan has not been used yet.");
+            }
+        } catch (SQLException e) {
+            throw new PlanDataException("Could not save the plan rating.", e);
+        }
+    }
 }

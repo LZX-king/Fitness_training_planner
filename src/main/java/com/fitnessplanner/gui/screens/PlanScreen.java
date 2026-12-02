@@ -24,6 +24,7 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSpinner;
+import javax.swing.JOptionPane;
 import javax.swing.JTable;
 import javax.swing.JTabbedPane;
 import javax.swing.JTextArea;
@@ -83,7 +84,7 @@ public final class PlanScreen extends ScreenPanel {
     };
     private final JTable matchTable = new JTable(matchModel);
     private final DefaultTableModel usedModel = new DefaultTableModel(
-            new Object[]{"Plan", "Name", "Sessions", "Last trained"}, 0) {
+            new Object[]{"Plan", "Name", "Sessions", "Last trained", "Rating"}, 0) {
         private static final long serialVersionUID = 1L;
 
         @Override
@@ -93,6 +94,7 @@ public final class PlanScreen extends ScreenPanel {
     };
     private final JTable usedTable = new JTable(usedModel);
     private final JButton resumeButton = Theme.primaryButton("Resume selected plan");
+    private final JButton rateButton = Theme.secondaryButton("Rate plan");
     private final JLabel usedMessage = new JLabel();
     private final JLabel currentPlanLabel = new JLabel();
     private final JLabel previewLabel = new JLabel("Previewing: no plan selected");
@@ -364,6 +366,7 @@ public final class PlanScreen extends ScreenPanel {
                 int row = usedTable.getSelectedRow();
                 resumeButton.setEnabled(row >= 0 && row < usedPlans.size()
                         && context.getPlanRepository().findById(usedPlans.get(row).planId()).isPresent());
+                rateButton.setEnabled(row >= 0 && row < usedPlans.size());
             }
         });
         JScrollPane scroll = new JScrollPane(usedTable);
@@ -373,6 +376,8 @@ public final class PlanScreen extends ScreenPanel {
 
         resumeButton.setEnabled(false);
         resumeButton.addActionListener(e -> resumeSelectedPlan());
+        rateButton.setEnabled(false);
+        rateButton.addActionListener(e -> rateSelectedPlan());
         usedMessage.setFont(Theme.font(Font.PLAIN, 12));
         usedMessage.setForeground(Theme.MUTED);
         JPanel footer = new JPanel(new BorderLayout(0, 8));
@@ -381,6 +386,7 @@ public final class PlanScreen extends ScreenPanel {
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
         actions.setOpaque(false);
         actions.add(resumeButton);
+        actions.add(rateButton);
         footer.add(actions, BorderLayout.SOUTH);
         card.add(footer, BorderLayout.SOUTH);
         return card;
@@ -392,13 +398,37 @@ public final class PlanScreen extends ScreenPanel {
         for (UsedPlan used : usedPlans) {
             String name = context.getPlanRepository().findById(used.planId())
                     .map(TrainingPlan::getName).orElse("Preset unavailable");
-            usedModel.addRow(new Object[]{used.planId(), name, used.sessionCount(),
-                    used.lastTrainedOn() == null ? "—" : used.lastTrainedOn()});
+            String stars = used.rating() == null ? "" : "  " + "★".repeat(used.rating())
+                    + "☆".repeat(5 - used.rating());
+            usedModel.addRow(new Object[]{used.planId(), name + stars, used.sessionCount(),
+                    used.lastTrainedOn() == null ? "—" : used.lastTrainedOn(),
+                    used.rating() == null ? "Unrated" : used.rating() + "/5"});
         }
         resumeButton.setEnabled(false);
+        rateButton.setEnabled(false);
         usedMessage.setText(usedPlans.isEmpty()
                 ? "Plans you select will appear here, including plans with no training yet."
                 : "Select an available plan to continue its existing training history.");
+    }
+
+    private void rateSelectedPlan() {
+        int row = usedTable.getSelectedRow();
+        if (row < 0 || row >= usedPlans.size()) return;
+        String planId = usedPlans.get(row).planId();
+        String[] options = {"0", "1", "2", "3", "4", "5"};
+        String choice = (String) JOptionPane.showInputDialog(this,
+                "Rate " + planId + " from 0 to 5 stars:", "Plan rating",
+                JOptionPane.QUESTION_MESSAGE, null, options,
+                usedPlans.get(row).rating() == null ? "0" : usedPlans.get(row).rating().toString());
+        if (choice == null) return;
+        try {
+            context.getUsedPlanStore().rate(planId, Integer.parseInt(choice));
+            refreshUsedPlans();
+            refreshCurrentPlanLabel();
+            usedMessage.setText("Saved " + choice + " stars for " + planId + ".");
+        } catch (PlanDataException | IllegalArgumentException e) {
+            usedMessage.setText("Could not save rating: " + e.getMessage());
+        }
     }
 
     private void resumeSelectedPlan() {
@@ -664,7 +694,11 @@ public final class PlanScreen extends ScreenPanel {
     private void refreshCurrentPlanLabel() {
         currentPlanLabel.setText(context.getSelectionStore().load()
                 .map(selection -> "Currently using: " + selection.getPlanId()
-                        + " " + selection.getPlanName())
+                        + " " + selection.getPlanName()
+                        + context.getUsedPlanStore().findAll().stream()
+                        .filter(used -> used.planId().equals(selection.getPlanId()) && used.rating() != null)
+                        .findFirst().map(used -> "  " + "★".repeat(used.rating())
+                                + "☆".repeat(5 - used.rating())).orElse(""))
                 .orElse("Currently using: no plan yet"));
     }
 

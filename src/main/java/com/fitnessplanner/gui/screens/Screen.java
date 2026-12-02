@@ -11,6 +11,7 @@ public enum Screen {
     PLAN("Choose Plan"),
     LOG("Record Session"),
     HISTORY("History"),
+    CALENDAR("Calendar"),
     TIPS("Diet Tips"),
     RESOURCES("Creators");
 
