@@ -81,10 +81,12 @@ public final class PlanScreen extends ScreenPanel {
         }
     };
     private final JTable matchTable = new JTable(matchModel);
+    private final JLabel currentPlanLabel = new JLabel();
+    private final JLabel previewLabel = new JLabel("Previewing: no plan selected");
     private final JTextArea detailsArea = new JTextArea();
     private final JTextArea adviceArea = new JTextArea();
     private final JTextArea message = new JTextArea(2, 1);
-    private final JButton saveButton = Theme.primaryButton("Save selection");
+    private final JButton saveButton = Theme.primaryButton("Use previewed plan");
     private final JButton cancelProfileButton = Theme.secondaryButton("Cancel");
 
     private List<PlanMatch> matches = List.of();
@@ -110,6 +112,7 @@ public final class PlanScreen extends ScreenPanel {
 
     @Override
     public void onShow() {
+        refreshCurrentPlanLabel();
         Optional<UserProfile> saved;
         String loadError = null;
         try {
@@ -253,7 +256,13 @@ public final class PlanScreen extends ScreenPanel {
 
     private JPanel buildResultsCard() {
         JPanel card = card();
-        card.add(sectionTitle("Matching plans"), BorderLayout.NORTH);
+        JPanel heading = new JPanel(new BorderLayout(0, 5));
+        heading.setOpaque(false);
+        heading.add(sectionTitle("Matching plans"), BorderLayout.NORTH);
+        currentPlanLabel.setFont(Theme.font(Font.PLAIN, 12));
+        currentPlanLabel.setForeground(Theme.MUTED);
+        heading.add(currentPlanLabel, BorderLayout.SOUTH);
+        card.add(heading, BorderLayout.NORTH);
 
         matchTable.setRowHeight(28);
         matchTable.setFillsViewportHeight(true);
@@ -280,7 +289,13 @@ public final class PlanScreen extends ScreenPanel {
 
         JPanel detailsCard = new JPanel(new BorderLayout(0, 8));
         detailsCard.setOpaque(false);
-        detailsCard.add(sectionTitle("Selected plan details"), BorderLayout.NORTH);
+        JPanel detailsHeading = new JPanel(new BorderLayout(0, 3));
+        detailsHeading.setOpaque(false);
+        detailsHeading.add(sectionTitle("Plan details"), BorderLayout.NORTH);
+        previewLabel.setFont(Theme.font(Font.PLAIN, 12));
+        previewLabel.setForeground(Theme.MUTED);
+        detailsHeading.add(previewLabel, BorderLayout.SOUTH);
+        detailsCard.add(detailsHeading, BorderLayout.NORTH);
         detailsArea.setEditable(false);
         detailsArea.setLineWrap(true);
         detailsArea.setWrapStyleWord(true);
@@ -288,6 +303,7 @@ public final class PlanScreen extends ScreenPanel {
         detailsArea.setForeground(Theme.TEXT);
         detailsArea.setBackground(Theme.SURFACE);
         detailsArea.setText("Choose a matching plan to see its training days and equipment.");
+        previewLabel.setText("Previewing: no plan selected");
         JScrollPane detailsScroll = new JScrollPane(detailsArea);
         detailsScroll.setBorder(BorderFactory.createEmptyBorder());
         detailsScroll.getViewport().setBackground(Theme.SURFACE);
@@ -442,9 +458,14 @@ public final class PlanScreen extends ScreenPanel {
         int row = matchTable.getSelectedRow();
         if (row < 0 || row >= matches.size()) {
             detailsArea.setText("Choose a matching plan to see its training days and equipment.");
+            previewLabel.setText("Previewing: no plan selected");
             return;
         }
         TrainingPlan plan = matches.get(row).getPlan();
+        boolean inUse = context.getSelectionStore().load()
+                .map(selection -> selection.getPlanId().equals(plan.getId())).orElse(false);
+        previewLabel.setText("Previewing: " + plan.getId() + " " + plan.getName()
+                + (inUse ? " (currently in use)" : " (not yet in use)"));
         StringBuilder details = new StringBuilder();
         details.append(plan.getName()).append("\n")
                 .append("Setting: ").append(plan.getSetting()).append("\n")
@@ -544,7 +565,16 @@ public final class PlanScreen extends ScreenPanel {
         }
 
         showMessage("Selected " + plan.getLabel() + ". Home and Creators now use it.", true);
+        refreshCurrentPlanLabel();
+        renderSelectedPlanDetails();
         navigator.refreshStatus();
+    }
+
+    private void refreshCurrentPlanLabel() {
+        currentPlanLabel.setText(context.getSelectionStore().load()
+                .map(selection -> "Currently using: " + selection.getPlanId()
+                        + " " + selection.getPlanName())
+                .orElse("Currently using: no plan yet"));
     }
 
     private static String noMatchText(UserProfile profile) {

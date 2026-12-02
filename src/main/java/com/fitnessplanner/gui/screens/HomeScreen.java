@@ -4,6 +4,7 @@ import com.fitnessplanner.gui.AppContext;
 import com.fitnessplanner.gui.ScreenNavigator;
 import com.fitnessplanner.gui.Theme;
 import com.fitnessplanner.model.SelectedPlan;
+import com.fitnessplanner.model.TrainingPlan;
 import com.fitnessplanner.model.TrainingSession;
 
 import javax.swing.Box;
@@ -32,7 +33,8 @@ public final class HomeScreen extends ScreenPanel {
     private final JLabel planName = new JLabel();
     private final JLabel planMeta = new JLabel();
     private final JLabel totalSessions = new JLabel();
-    private final JLabel weekSessions = new JLabel();
+    private final JLabel totalSessionsCaption = new JLabel("Sessions recorded overall");
+    private final JLabel weeklyProgress = new JLabel();
 
     public HomeScreen(AppContext context, ScreenNavigator navigator) {
         super(navigator);
@@ -103,13 +105,19 @@ public final class HomeScreen extends ScreenPanel {
         totalSessions.setForeground(Theme.ACCENT);
         totalSessions.setAlignmentX(LEFT_ALIGNMENT);
 
-        weekSessions.setFont(Theme.font(Font.PLAIN, 13));
-        weekSessions.setForeground(Theme.MUTED);
-        weekSessions.setAlignmentX(LEFT_ALIGNMENT);
+        totalSessionsCaption.setFont(Theme.font(Font.PLAIN, 12));
+        totalSessionsCaption.setForeground(Theme.MUTED);
+        totalSessionsCaption.setAlignmentX(LEFT_ALIGNMENT);
+
+        weeklyProgress.setFont(Theme.font(Font.PLAIN, 13));
+        weeklyProgress.setForeground(Theme.MUTED);
+        weeklyProgress.setAlignmentX(LEFT_ALIGNMENT);
 
         info.add(totalSessions);
         info.add(Box.createVerticalStrut(4));
-        info.add(weekSessions);
+        info.add(totalSessionsCaption);
+        info.add(Box.createVerticalStrut(10));
+        info.add(weeklyProgress);
         card.add(info, BorderLayout.CENTER);
 
         JButton record = Theme.secondaryButton("Record a session");
@@ -155,11 +163,23 @@ public final class HomeScreen extends ScreenPanel {
     private void refreshActivityCard() {
         List<TrainingSession> sessions = context.getLogService().history();
         totalSessions.setText(String.valueOf(sessions.size()));
-
-        LocalDate weekStart = LocalDate.now().minusDays(6);
-        long thisWeek = sessions.stream()
-                .filter(session -> !session.getDate().isBefore(weekStart))
-                .count();
-        weekSessions.setText("Sessions recorded  |  " + thisWeek + " in the last 7 days");
+        Optional<SelectedPlan> selection = context.getSelectionStore().load();
+        if (selection.isEmpty()) {
+            weeklyProgress.setText("Choose a plan to track this week's training days.");
+            return;
+        }
+        Optional<TrainingPlan> plan = context.getPlanRepository().findById(selection.get().getPlanId());
+        if (plan.isEmpty()) {
+            weeklyProgress.setText("Current plan is unavailable; choose another plan.");
+            return;
+        }
+        Optional<TrainingSession> currentPlanSession = sessions.stream()
+                .filter(session -> session.getPlanId().equals(plan.get().getId()))
+                .findFirst();
+        int completedDays = currentPlanSession.map(session -> context.getFeedbackService()
+                .summarizeWeek(session, sessions, plan.get().getDaysPerWeek(), LocalDate.now())
+                .completedDays()).orElse(0);
+        weeklyProgress.setText("This week (Mon-Sun): " + completedDays + " / "
+                + plan.get().getDaysPerWeek() + " training days for current plan");
     }
 }
