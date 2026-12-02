@@ -14,6 +14,7 @@ import com.fitnessplanner.service.BodyMetricsAdvisor;
 import com.fitnessplanner.service.DietTipProvider;
 import com.fitnessplanner.service.PlanMatcher;
 import com.fitnessplanner.service.TrainingLogService;
+import com.fitnessplanner.service.TrainingFeedbackService;
 import com.fitnessplanner.service.TrainingResourceAdvisor;
 
 import java.nio.file.Path;
@@ -30,6 +31,7 @@ public final class AppContext {
     private final PlanMatcher planMatcher;
     private final BodyMetricsAdvisor bodyMetricsAdvisor;
     private final TrainingLogService logService;
+    private final TrainingFeedbackService feedbackService;
     private final DietTipProvider dietTipProvider;
     private final TrainingResourceAdvisor resourceAdvisor;
 
@@ -40,6 +42,7 @@ public final class AppContext {
                        PlanMatcher planMatcher,
                        BodyMetricsAdvisor bodyMetricsAdvisor,
                        TrainingLogService logService,
+                       TrainingFeedbackService feedbackService,
                        DietTipProvider dietTipProvider,
                        TrainingResourceAdvisor resourceAdvisor) {
         this.planRepository = planRepository;
@@ -49,6 +52,7 @@ public final class AppContext {
         this.planMatcher = planMatcher;
         this.bodyMetricsAdvisor = bodyMetricsAdvisor;
         this.logService = logService;
+        this.feedbackService = feedbackService;
         this.dietTipProvider = dietTipProvider;
         this.resourceAdvisor = resourceAdvisor;
     }
@@ -81,6 +85,7 @@ public final class AppContext {
                 new PlanMatcher(planRepository),
                 new BodyMetricsAdvisor(),
                 new TrainingLogService(planRepository, selectionStore, sessionStore),
+                new TrainingFeedbackService(),
                 new DietTipProvider(),
                 new TrainingResourceAdvisor());
     }
@@ -111,6 +116,10 @@ public final class AppContext {
 
     public TrainingLogService getLogService() {
         return logService;
+    }
+
+    public TrainingFeedbackService getFeedbackService() {
+        return feedbackService;
     }
 
     public DietTipProvider getDietTipProvider() {

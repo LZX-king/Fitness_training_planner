@@ -55,7 +55,7 @@ public final class LogScreen extends ScreenPanel {
         }
     };
     private final JTable table = new JTable(model);
-    private final JTextArea message = new JTextArea(2, 1);
+    private final JTextArea message = new JTextArea(5, 1);
     private final JLabel emptyMessage = new JLabel();
 
     private TrainingPlan plan;
@@ -212,6 +212,10 @@ public final class LogScreen extends ScreenPanel {
         if (plan == null) {
             return;
         }
+        if (table.isEditing() && !table.getCellEditor().stopCellEditing()) {
+            showMessage("Finish editing the actual sets before saving.", false);
+            return;
+        }
 
         LocalDate date;
         String rawDate = dateField.getText().trim();
@@ -248,10 +252,28 @@ public final class LogScreen extends ScreenPanel {
             TrainingSession session = context.getLogService()
                     .recordSession(date, day.getDayNumber(), actualSets);
             clearActualSets();
-            showMessage("Session saved for " + date + ", " + day.getTitle()
-                    + ". Session ID: " + session.getSessionId(), true);
+            showSavedFeedback(session, day);
         } catch (InvalidInputException | PlanDataException e) {
             showMessage("Could not save the session: " + e.getMessage(), false);
+        }
+    }
+
+    private void showSavedFeedback(TrainingSession session, PlanDay day) {
+        try {
+            List<TrainingSession> history = context.getLogService().history();
+            var feedback = context.getFeedbackService().summarize(session, history);
+            var week = context.getFeedbackService().summarizeWeek(
+                    session, history, plan.getDaysPerWeek(), LocalDate.now());
+            showMessage("Session saved for " + session.getDate() + ", " + day.getTitle() + ".\n"
+                    + "This session: " + feedback.exerciseCount() + " exercises, "
+                    + feedback.totalSetCount() + " sets. Total sessions: "
+                    + feedback.totalSessionCount() + ".\n"
+                    + "Training days this week: " + week.completedDays() + " / "
+                    + week.plannedDaysPerWeek() + ".\n"
+                    + feedback.encouragement(), true);
+        } catch (RuntimeException e) {
+            showMessage("Session saved (ID: " + session.getSessionId()
+                    + "), but feedback could not be shown: " + e.getMessage(), false);
         }
     }
 
