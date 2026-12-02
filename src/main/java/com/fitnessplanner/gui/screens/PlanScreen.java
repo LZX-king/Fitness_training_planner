@@ -9,6 +9,7 @@ import com.fitnessplanner.model.Exercise;
 import com.fitnessplanner.model.PlanDay;
 import com.fitnessplanner.model.TrainingPlan;
 import com.fitnessplanner.model.UserProfile;
+import com.fitnessplanner.model.UsedPlan;
 import com.fitnessplanner.model.enums.ExperienceLevel;
 import com.fitnessplanner.model.enums.Gender;
 import com.fitnessplanner.model.enums.SessionDuration;
@@ -81,6 +82,18 @@ public final class PlanScreen extends ScreenPanel {
         }
     };
     private final JTable matchTable = new JTable(matchModel);
+    private final DefaultTableModel usedModel = new DefaultTableModel(
+            new Object[]{"Plan", "Name", "Sessions", "Last trained"}, 0) {
+        private static final long serialVersionUID = 1L;
+
+        @Override
+        public boolean isCellEditable(int row, int column) {
+            return false;
+        }
+    };
+    private final JTable usedTable = new JTable(usedModel);
+    private final JButton resumeButton = Theme.primaryButton("Resume selected plan");
+    private final JLabel usedMessage = new JLabel();
     private final JLabel currentPlanLabel = new JLabel();
     private final JLabel previewLabel = new JLabel("Previewing: no plan selected");
     private final JTextArea detailsArea = new JTextArea();
@@ -90,6 +103,7 @@ public final class PlanScreen extends ScreenPanel {
     private final JButton cancelProfileButton = Theme.secondaryButton("Cancel");
 
     private List<PlanMatch> matches = List.of();
+    private List<UsedPlan> usedPlans = List.of();
     private UserProfile lastProfile;
 
     public PlanScreen(AppContext context, ScreenNavigator navigator) {
@@ -101,7 +115,10 @@ public final class PlanScreen extends ScreenPanel {
         JPanel columns = new JPanel(new BorderLayout(20, 0));
         columns.setOpaque(false);
         columns.add(buildProfileCard(), BorderLayout.WEST);
-        columns.add(buildResultsCard(), BorderLayout.CENTER);
+        JTabbedPane planTabs = new JTabbedPane();
+        planTabs.addTab("Find a plan", buildResultsCard());
+        planTabs.addTab("Previously used", buildUsedPlansCard());
+        columns.add(planTabs, BorderLayout.CENTER);
         add(columns, BorderLayout.CENTER);
     }
 
@@ -113,6 +130,7 @@ public final class PlanScreen extends ScreenPanel {
     @Override
     public void onShow() {
         refreshCurrentPlanLabel();
+        refreshUsedPlans();
         Optional<UserProfile> saved;
         String loadError = null;
         try {
@@ -331,6 +349,81 @@ public final class PlanScreen extends ScreenPanel {
         actions.add(saveButton);
         card.add(actions, BorderLayout.SOUTH);
         return card;
+    }
+
+    private JPanel buildUsedPlansCard() {
+        JPanel card = card();
+        card.add(sectionTitle("Previously used plans"), BorderLayout.NORTH);
+
+        usedTable.setRowHeight(28);
+        usedTable.setFillsViewportHeight(true);
+        usedTable.setShowGrid(false);
+        usedTable.getTableHeader().setReorderingAllowed(false);
+        usedTable.getSelectionModel().addListSelectionListener(e -> {
+            if (!e.getValueIsAdjusting()) {
+                int row = usedTable.getSelectedRow();
+                resumeButton.setEnabled(row >= 0 && row < usedPlans.size()
+                        && context.getPlanRepository().findById(usedPlans.get(row).planId()).isPresent());
+            }
+        });
+        JScrollPane scroll = new JScrollPane(usedTable);
+        scroll.setBorder(BorderFactory.createEmptyBorder());
+        scroll.getViewport().setBackground(Theme.SURFACE);
+        card.add(scroll, BorderLayout.CENTER);
+
+        resumeButton.setEnabled(false);
+        resumeButton.addActionListener(e -> resumeSelectedPlan());
+        usedMessage.setFont(Theme.font(Font.PLAIN, 12));
+        usedMessage.setForeground(Theme.MUTED);
+        JPanel footer = new JPanel(new BorderLayout(0, 8));
+        footer.setOpaque(false);
+        footer.add(usedMessage, BorderLayout.NORTH);
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        actions.setOpaque(false);
+        actions.add(resumeButton);
+        footer.add(actions, BorderLayout.SOUTH);
+        card.add(footer, BorderLayout.SOUTH);
+        return card;
+    }
+
+    private void refreshUsedPlans() {
+        usedPlans = context.getUsedPlanStore().findAll();
+        usedModel.setRowCount(0);
+        for (UsedPlan used : usedPlans) {
+            String name = context.getPlanRepository().findById(used.planId())
+                    .map(TrainingPlan::getName).orElse("Preset unavailable");
+            usedModel.addRow(new Object[]{used.planId(), name, used.sessionCount(),
+                    used.lastTrainedOn() == null ? "—" : used.lastTrainedOn()});
+        }
+        resumeButton.setEnabled(false);
+        usedMessage.setText(usedPlans.isEmpty()
+                ? "Plans you select will appear here, including plans with no training yet."
+                : "Select an available plan to continue its existing training history.");
+    }
+
+    private void resumeSelectedPlan() {
+        int row = usedTable.getSelectedRow();
+        if (row < 0 || row >= usedPlans.size()) return;
+        Optional<TrainingPlan> plan = context.getPlanRepository().findById(usedPlans.get(row).planId());
+        if (plan.isEmpty()) {
+            usedMessage.setText("This preset is no longer available.");
+            resumeButton.setEnabled(false);
+            return;
+        }
+        String userName;
+        try {
+            userName = context.getProfileStore().load().map(UserProfile::getName)
+                    .orElseGet(() -> context.getSelectionStore().load()
+                            .map(SelectedPlan::getUserName).orElse("User"));
+            context.getSelectionStore().save(SelectedPlan.now(plan.get(), userName));
+            refreshCurrentPlanLabel();
+            refreshUsedPlans();
+            renderSelectedPlanDetails();
+            navigator.refreshStatus();
+            usedMessage.setText("Resumed " + plan.get().getLabel() + ". Its previous records are preserved.");
+        } catch (PlanDataException e) {
+            usedMessage.setText("Could not resume plan: " + e.getMessage());
+        }
     }
 
     private void renderSummary(UserProfile profile) {
@@ -563,6 +656,7 @@ public final class PlanScreen extends ScreenPanel {
 
         showMessage("Selected " + plan.getLabel() + ". Home and Creators now use it.", true);
         refreshCurrentPlanLabel();
+        refreshUsedPlans();
         renderSelectedPlanDetails();
         navigator.refreshStatus();
     }

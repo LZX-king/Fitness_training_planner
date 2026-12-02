@@ -35,7 +35,8 @@ public class LogScreenEditingTest {
         var sessions = new DerbyTrainingSessionStore(database);
         selection.save(SelectedPlan.now(plans.findById("PF01").orElseThrow(), "Tester"));
         var context = AppContext.of(plans, selection, sessions,
-                new FileProfileStore(directory.resolve("profile.txt")));
+                new FileProfileStore(directory.resolve("profile.txt")),
+                new com.fitnessplanner.repository.derby.DerbyUsedPlanStore(database));
         List<String> messages = new ArrayList<>();
 
         SwingUtilities.invokeAndWait(() -> {

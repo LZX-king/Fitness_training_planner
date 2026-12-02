@@ -5,11 +5,13 @@ import com.fitnessplanner.repository.PlanRepository;
 import com.fitnessplanner.repository.PlanSelectionStore;
 import com.fitnessplanner.repository.ProfileStore;
 import com.fitnessplanner.repository.TrainingSessionStore;
+import com.fitnessplanner.repository.UsedPlanStore;
 import com.fitnessplanner.repository.file.CsvPlanRepository;
 import com.fitnessplanner.repository.file.FileProfileStore;
 import com.fitnessplanner.repository.derby.DerbyPlanSelectionStore;
 import com.fitnessplanner.repository.derby.DerbyTrainingSessionStore;
 import com.fitnessplanner.repository.derby.DerbyPlanRepository;
+import com.fitnessplanner.repository.derby.DerbyUsedPlanStore;
 import com.fitnessplanner.service.BodyMetricsAdvisor;
 import com.fitnessplanner.service.DietTipProvider;
 import com.fitnessplanner.service.PlanMatcher;
@@ -28,6 +30,7 @@ public final class AppContext {
     private final PlanSelectionStore selectionStore;
     private final TrainingSessionStore sessionStore;
     private final ProfileStore profileStore;
+    private final UsedPlanStore usedPlanStore;
     private final PlanMatcher planMatcher;
     private final BodyMetricsAdvisor bodyMetricsAdvisor;
     private final TrainingLogService logService;
@@ -39,6 +42,7 @@ public final class AppContext {
                        PlanSelectionStore selectionStore,
                        TrainingSessionStore sessionStore,
                        ProfileStore profileStore,
+                       UsedPlanStore usedPlanStore,
                        PlanMatcher planMatcher,
                        BodyMetricsAdvisor bodyMetricsAdvisor,
                        TrainingLogService logService,
@@ -49,6 +53,7 @@ public final class AppContext {
         this.selectionStore = selectionStore;
         this.sessionStore = sessionStore;
         this.profileStore = profileStore;
+        this.usedPlanStore = usedPlanStore;
         this.planMatcher = planMatcher;
         this.bodyMetricsAdvisor = bodyMetricsAdvisor;
         this.logService = logService;
@@ -64,8 +69,11 @@ public final class AppContext {
         if (planRepository.findAll().isEmpty()) {
             planRepository.importIfEmpty(new CsvPlanRepository());
         }
-        return of(planRepository, new DerbyPlanSelectionStore(database),
-                new DerbyTrainingSessionStore(database), new FileProfileStore());
+        DerbyPlanSelectionStore selectionStore = new DerbyPlanSelectionStore(database);
+        DerbyTrainingSessionStore sessionStore = new DerbyTrainingSessionStore(database);
+        DerbyUsedPlanStore usedPlanStore = new DerbyUsedPlanStore(database);
+        return of(planRepository, selectionStore, sessionStore,
+                new FileProfileStore(), usedPlanStore);
     }
 
     /**
@@ -76,12 +84,14 @@ public final class AppContext {
     public static AppContext of(PlanRepository planRepository,
                                 PlanSelectionStore selectionStore,
                                 TrainingSessionStore sessionStore,
-                                ProfileStore profileStore) {
+                                ProfileStore profileStore,
+                                UsedPlanStore usedPlanStore) {
         return new AppContext(
                 planRepository,
                 selectionStore,
                 sessionStore,
                 profileStore,
+                usedPlanStore,
                 new PlanMatcher(planRepository),
                 new BodyMetricsAdvisor(),
                 new TrainingLogService(planRepository, selectionStore, sessionStore),
@@ -104,6 +114,10 @@ public final class AppContext {
 
     public ProfileStore getProfileStore() {
         return profileStore;
+    }
+
+    public UsedPlanStore getUsedPlanStore() {
+        return usedPlanStore;
     }
 
     public PlanMatcher getPlanMatcher() {

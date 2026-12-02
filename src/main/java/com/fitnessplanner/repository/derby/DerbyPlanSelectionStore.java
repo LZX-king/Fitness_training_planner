@@ -25,9 +25,9 @@ public final class DerbyPlanSelectionStore implements PlanSelectionStore {
         url = "jdbc:derby:" + path;
         try {
             Files.createDirectories(path.getParent());
-            try (Connection connection = DriverManager.getConnection(url + ";create=true");
-                 Statement statement = connection.createStatement()) {
-                statement.executeUpdate("""
+            try (Connection connection = DriverManager.getConnection(url + ";create=true")) {
+                try (Statement statement = connection.createStatement()) {
+                    statement.executeUpdate("""
                         CREATE TABLE selected_plan (
                             slot INTEGER PRIMARY KEY CHECK (slot = 1),
                             plan_id VARCHAR(128) NOT NULL,
@@ -36,11 +36,13 @@ public final class DerbyPlanSelectionStore implements PlanSelectionStore {
                             saved_at TIMESTAMP NOT NULL
                         )
                         """);
+                } catch (SQLException e) {
+                    if (!"X0Y32".equals(e.getSQLState())) throw e;
+                }
+                DerbyUsedPlanStore.ensureTable(connection);
             }
         } catch (SQLException e) {
-            if (!"X0Y32".equals(e.getSQLState())) {
-                throw new PlanDataException("Could not initialise the plan database.", e);
-            }
+            throw new PlanDataException("Could not initialise the plan database.", e);
         } catch (IOException e) {
             throw new PlanDataException("Could not create the database directory.", e);
         }
@@ -52,6 +54,7 @@ public final class DerbyPlanSelectionStore implements PlanSelectionStore {
             connection.setAutoCommit(false);
             try (Statement lock = connection.createStatement()) {
                 lock.executeUpdate("LOCK TABLE selected_plan IN EXCLUSIVE MODE");
+                lock.executeUpdate("LOCK TABLE user_plan IN EXCLUSIVE MODE");
                 int updated = writeSelection(connection, """
                         UPDATE selected_plan SET plan_id = ?, plan_name = ?,
                             user_name = ?, saved_at = ? WHERE slot = 1
@@ -62,6 +65,7 @@ public final class DerbyPlanSelectionStore implements PlanSelectionStore {
                             VALUES (?, ?, ?, ?, 1)
                             """, selection);
                 }
+                recordUsage(connection, selection);
                 connection.commit();
             } catch (SQLException | RuntimeException e) {
                 try {
@@ -73,6 +77,29 @@ public final class DerbyPlanSelectionStore implements PlanSelectionStore {
             }
         } catch (SQLException e) {
             throw new PlanDataException("Could not save the selected plan to Derby.", e);
+        }
+    }
+
+    private static void recordUsage(Connection connection, SelectedPlan selection) throws SQLException {
+        Timestamp selectedAt = Timestamp.valueOf(selection.getSavedAt());
+        try (PreparedStatement update = connection.prepareStatement("""
+                UPDATE user_plan SET last_selected_at = ?,
+                    first_selected_at = COALESCE(first_selected_at, ?)
+                WHERE plan_id = ?
+                """)) {
+            update.setTimestamp(1, selectedAt);
+            update.setTimestamp(2, selectedAt);
+            update.setString(3, selection.getPlanId());
+            if (update.executeUpdate() > 0) return;
+        }
+        try (PreparedStatement insert = connection.prepareStatement("""
+                INSERT INTO user_plan (plan_id, first_selected_at, last_selected_at)
+                VALUES (?, ?, ?)
+                """)) {
+            insert.setString(1, selection.getPlanId());
+            insert.setTimestamp(2, selectedAt);
+            insert.setTimestamp(3, selectedAt);
+            insert.executeUpdate();
         }
     }
 

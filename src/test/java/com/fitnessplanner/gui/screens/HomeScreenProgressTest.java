@@ -32,7 +32,8 @@ public class HomeScreenProgressTest {
         var selections = new DerbyPlanSelectionStore(database);
         var sessions = new DerbyTrainingSessionStore(database);
         var context = AppContext.of(plans, selections, sessions,
-                new FileProfileStore(directory.resolve("profile.txt")));
+                new FileProfileStore(directory.resolve("profile.txt")),
+                new com.fitnessplanner.repository.derby.DerbyUsedPlanStore(database));
         var pf01 = plans.findById("PF01").orElseThrow();
         selections.save(SelectedPlan.now(pf01, "Tester"));
         context.getLogService().recordSession(LocalDate.now(), 1, Map.of(1, List.of(12)));
