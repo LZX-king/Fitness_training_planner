@@ -3,9 +3,11 @@ package com.fitnessplanner.gui;
 import com.fitnessplanner.exception.PlanDataException;
 import com.fitnessplanner.repository.PlanRepository;
 import com.fitnessplanner.repository.PlanSelectionStore;
+import com.fitnessplanner.repository.ProfileStore;
 import com.fitnessplanner.repository.TrainingSessionStore;
 import com.fitnessplanner.repository.file.CsvPlanRepository;
 import com.fitnessplanner.repository.file.FilePlanSelectionStore;
+import com.fitnessplanner.repository.file.FileProfileStore;
 import com.fitnessplanner.repository.file.FileTrainingSessionStore;
 import com.fitnessplanner.service.BodyMetricsAdvisor;
 import com.fitnessplanner.service.DietTipProvider;
@@ -22,6 +24,7 @@ public final class AppContext {
     private final PlanRepository planRepository;
     private final PlanSelectionStore selectionStore;
     private final TrainingSessionStore sessionStore;
+    private final ProfileStore profileStore;
     private final PlanMatcher planMatcher;
     private final BodyMetricsAdvisor bodyMetricsAdvisor;
     private final TrainingLogService logService;
@@ -31,6 +34,7 @@ public final class AppContext {
     private AppContext(PlanRepository planRepository,
                        PlanSelectionStore selectionStore,
                        TrainingSessionStore sessionStore,
+                       ProfileStore profileStore,
                        PlanMatcher planMatcher,
                        BodyMetricsAdvisor bodyMetricsAdvisor,
                        TrainingLogService logService,
@@ -39,6 +43,7 @@ public final class AppContext {
         this.planRepository = planRepository;
         this.selectionStore = selectionStore;
         this.sessionStore = sessionStore;
+        this.profileStore = profileStore;
         this.planMatcher = planMatcher;
         this.bodyMetricsAdvisor = bodyMetricsAdvisor;
         this.logService = logService;
@@ -49,7 +54,8 @@ public final class AppContext {
     /** 用随包 CSV 与本地文件存档装配一套默认依赖。 */
     public static AppContext createDefault() throws PlanDataException {
         CsvPlanRepository planRepository = new CsvPlanRepository();
-        return of(planRepository, new FilePlanSelectionStore(), new FileTrainingSessionStore());
+        return of(planRepository, new FilePlanSelectionStore(),
+                new FileTrainingSessionStore(), new FileProfileStore());
     }
 
     /**
@@ -59,11 +65,13 @@ public final class AppContext {
      */
     public static AppContext of(PlanRepository planRepository,
                                 PlanSelectionStore selectionStore,
-                                TrainingSessionStore sessionStore) {
+                                TrainingSessionStore sessionStore,
+                                ProfileStore profileStore) {
         return new AppContext(
                 planRepository,
                 selectionStore,
                 sessionStore,
+                profileStore,
                 new PlanMatcher(planRepository),
                 new BodyMetricsAdvisor(),
                 new TrainingLogService(planRepository, selectionStore, sessionStore),
@@ -81,6 +89,10 @@ public final class AppContext {
 
     public TrainingSessionStore getSessionStore() {
         return sessionStore;
+    }
+
+    public ProfileStore getProfileStore() {
+        return profileStore;
     }
 
     public PlanMatcher getPlanMatcher() {

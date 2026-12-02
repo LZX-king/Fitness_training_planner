@@ -27,6 +27,7 @@ import javax.swing.JTextField;
 import javax.swing.SpinnerNumberModel;
 import javax.swing.table.DefaultTableModel;
 import java.awt.BorderLayout;
+import java.awt.CardLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
@@ -35,18 +36,24 @@ import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /**
- * 选计划：填写资料 → 计划匹配 → 保存选定。
+ * 选计划：显示已保存的资料 → 计划匹配 → 保存选定。
  * <p>
- * 业务规则不在这里复制：资料校验交给 UserProfile，匹配交给 PlanMatcher，
- * 保存交给 PlanSelectionStore，界面只负责收集输入与展示结果。
+ * 资料保存后由 ProfileStore 存档，再次进入界面时直接显示摘要并复用匹配结果；
+ * 需要改动时点「Edit profile」切回表单，保存成功后回到摘要。
+ * 业务规则仍交给 UserProfile、PlanMatcher 与 PlanSelectionStore。
  */
 public final class PlanScreen extends ScreenPanel {
 
     private static final long serialVersionUID = 1L;
 
     private final AppContext context;
+
+    private final CardLayout profileCards = new CardLayout();
+    private final JPanel profileViews = new JPanel(profileCards);
+    private final JPanel summaryGrid = new JPanel(new GridBagLayout());
 
     private final JTextField nameField = new JTextField();
     private final JComboBox<Gender> genderBox = new JComboBox<>(Gender.values());
@@ -75,6 +82,7 @@ public final class PlanScreen extends ScreenPanel {
     private final JTextArea adviceArea = new JTextArea();
     private final JTextArea message = new JTextArea(2, 1);
     private final JButton saveButton = Theme.primaryButton("Save selection");
+    private final JButton cancelProfileButton = Theme.secondaryButton("Cancel");
 
     private List<PlanMatch> matches = List.of();
     private UserProfile lastProfile;
@@ -87,7 +95,7 @@ public final class PlanScreen extends ScreenPanel {
 
         JPanel columns = new JPanel(new BorderLayout(20, 0));
         columns.setOpaque(false);
-        columns.add(buildFormCard(), BorderLayout.WEST);
+        columns.add(buildProfileCard(), BorderLayout.WEST);
         columns.add(buildResultsCard(), BorderLayout.CENTER);
         add(columns, BorderLayout.CENTER);
     }
@@ -97,11 +105,84 @@ public final class PlanScreen extends ScreenPanel {
         return Screen.PLAN;
     }
 
-    private JPanel buildFormCard() {
+    @Override
+    public void onShow() {
+        Optional<UserProfile> saved;
+        String loadError = null;
+        try {
+            saved = context.getProfileStore().load();
+        } catch (PlanDataException e) {
+            saved = Optional.empty();
+            loadError = "Could not read your saved profile: " + e.getMessage();
+        }
+
+        if (saved.isPresent()) {
+            UserProfile profile = saved.get();
+            applyProfileToFields(profile);
+            renderSummary(profile);
+            showSummary();
+            cancelProfileButton.setEnabled(true);
+
+            if (matchFor(profile)) {
+                showInfo("Using your saved profile.");
+            } else {
+                showMessage(noMatchText(profile), false);
+            }
+            return;
+        }
+
+        cancelProfileButton.setEnabled(false);
+        showForm();
+        clearMatches();
+        if (loadError != null) {
+            showMessage(loadError, false);
+        } else {
+            showInfo("Fill in your profile to see matching plans.");
+        }
+    }
+
+    private JPanel buildProfileCard() {
         JPanel card = card();
         card.setPreferredSize(new Dimension(360, 0));
         card.add(sectionTitle("Your training profile"), BorderLayout.NORTH);
 
+        profileViews.setOpaque(false);
+        profileViews.add(buildSummaryPanel(), "summary");
+        profileViews.add(buildFormPanel(), "form");
+        card.add(profileViews, BorderLayout.CENTER);
+
+        message.setEditable(false);
+        message.setOpaque(false);
+        message.setLineWrap(true);
+        message.setWrapStyleWord(true);
+        message.setFont(Theme.font(Font.PLAIN, 12));
+        message.setForeground(Theme.MUTED);
+        message.setBorder(BorderFactory.createEmptyBorder(6, 0, 0, 0));
+
+        JPanel footer = new JPanel(new BorderLayout());
+        footer.setOpaque(false);
+        footer.add(message, BorderLayout.NORTH);
+        card.add(footer, BorderLayout.SOUTH);
+        return card;
+    }
+
+    private JPanel buildSummaryPanel() {
+        JPanel summary = new JPanel(new BorderLayout(0, 12));
+        summary.setOpaque(false);
+        summaryGrid.setOpaque(false);
+        summary.add(summaryGrid, BorderLayout.NORTH);
+
+        JButton edit = Theme.secondaryButton("Edit profile");
+        edit.addActionListener(e -> startEditing());
+
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        actions.setOpaque(false);
+        actions.add(edit);
+        summary.add(actions, BorderLayout.SOUTH);
+        return summary;
+    }
+
+    private JPanel buildFormPanel() {
         JPanel form = new JPanel(new GridBagLayout());
         form.setOpaque(false);
 
@@ -123,9 +204,13 @@ public final class PlanScreen extends ScreenPanel {
         JButton find = Theme.primaryButton("Find matching plans");
         find.addActionListener(e -> findMatches());
 
-        JPanel findRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 8));
-        findRow.setOpaque(false);
-        findRow.add(find);
+        cancelProfileButton.setEnabled(false);
+        cancelProfileButton.addActionListener(e -> cancelEditing());
+
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 8));
+        buttons.setOpaque(false);
+        buttons.add(find);
+        buttons.add(cancelProfileButton);
 
         c.gridx = 0;
         c.gridy = row;
@@ -133,22 +218,12 @@ public final class PlanScreen extends ScreenPanel {
         c.weightx = 1;
         c.fill = GridBagConstraints.HORIZONTAL;
         c.anchor = GridBagConstraints.LINE_START;
-        form.add(findRow, c);
+        form.add(buttons, c);
 
-        card.add(form, BorderLayout.CENTER);
-
-        message.setEditable(false);
-        message.setOpaque(false);
-        message.setLineWrap(true);
-        message.setWrapStyleWord(true);
-        message.setFont(Theme.font(Font.PLAIN, 12));
-        message.setForeground(Theme.MUTED);
-        message.setBorder(BorderFactory.createEmptyBorder(6, 0, 0, 0));
-        JPanel footer = new JPanel(new BorderLayout());
-        footer.setOpaque(false);
-        footer.add(message, BorderLayout.NORTH);
-        card.add(footer, BorderLayout.SOUTH);
-        return card;
+        JPanel wrapper = new JPanel(new BorderLayout());
+        wrapper.setOpaque(false);
+        wrapper.add(form, BorderLayout.NORTH);
+        return wrapper;
     }
 
     private void addRow(JPanel form, GridBagConstraints c, int row, String labelText,
@@ -225,24 +300,75 @@ public final class PlanScreen extends ScreenPanel {
         return card;
     }
 
+    private void renderSummary(UserProfile profile) {
+        summaryGrid.removeAll();
+
+        int row = 0;
+        addSummaryRow(row++, "Name", profile.getName());
+        addSummaryRow(row++, "Gender", profile.getGender().getLabel());
+        addSummaryRow(row++, "Age", String.valueOf(profile.getAge()));
+        addSummaryRow(row++, "Height", profile.getHeightCm() + " cm");
+        addSummaryRow(row++, "Weight", String.format("%.1f kg", profile.getWeightKg()));
+        addSummaryRow(row++, "Experience", profile.getExperienceLevel().getLabel());
+        addSummaryRow(row++, "Goal", profile.getGoal().getLabel());
+        addSummaryRow(row++, "Days per week", String.valueOf(profile.getDaysPerWeek()));
+        addSummaryRow(row, "Session length", profile.getSessionDuration().getLabel());
+
+        summaryGrid.revalidate();
+        summaryGrid.repaint();
+    }
+
+    private void addSummaryRow(int row, String labelText, String valueText) {
+        GridBagConstraints c = new GridBagConstraints();
+        c.gridy = row;
+        c.insets = new Insets(4, 0, 4, 10);
+
+        JLabel label = body(labelText);
+        c.gridx = 0;
+        c.anchor = GridBagConstraints.LINE_END;
+        c.weightx = 0;
+        summaryGrid.add(label, c);
+
+        JLabel value = new JLabel(valueText);
+        value.setFont(Theme.font(Font.BOLD, 13));
+        value.setForeground(Theme.TEXT);
+        c.gridx = 1;
+        c.anchor = GridBagConstraints.LINE_START;
+        c.weightx = 1;
+        c.fill = GridBagConstraints.HORIZONTAL;
+        summaryGrid.add(value, c);
+    }
+
     private void findMatches() {
         UserProfile profile;
         try {
-            profile = new UserProfile(
-                    nameField.getText(),
-                    (Gender) genderBox.getSelectedItem(),
-                    (Integer) ageSpinner.getValue(),
-                    (Integer) heightSpinner.getValue(),
-                    ((Number) weightSpinner.getValue()).doubleValue(),
-                    (ExperienceLevel) levelBox.getSelectedItem(),
-                    (TrainingGoal) goalBox.getSelectedItem(),
-                    (Integer) daysSpinner.getValue(),
-                    (SessionDuration) durationBox.getSelectedItem());
+            profile = profileFromFields();
         } catch (RuntimeException e) {
             showMessage(e.getMessage(), false);
             return;
         }
 
+        try {
+            context.getProfileStore().save(profile);
+        } catch (PlanDataException e) {
+            showMessage("Could not save your profile: " + e.getMessage(), false);
+            return;
+        }
+
+        applyProfileToFields(profile);
+        renderSummary(profile);
+        showSummary();
+        cancelProfileButton.setEnabled(true);
+
+        if (matchFor(profile)) {
+            showMessage(matches.size() + " plans matched, best fit first.", true);
+        } else {
+            showMessage(noMatchText(profile), false);
+        }
+    }
+
+    /** 用给定资料重新计算匹配结果；返回是否有候选。 */
+    private boolean matchFor(UserProfile profile) {
         matches = context.getPlanMatcher().match(profile);
         lastProfile = profile;
         matchModel.setRowCount(0);
@@ -250,9 +376,7 @@ public final class PlanScreen extends ScreenPanel {
 
         if (matches.isEmpty()) {
             saveButton.setEnabled(false);
-            showMessage("No preset plan for \"" + profile.getGoal().getLabel()
-                    + "\" at " + profile.getExperienceLevel().getLabel() + " level.", false);
-            return;
+            return false;
         }
 
         for (PlanMatch match : matches) {
@@ -277,7 +401,75 @@ public final class PlanScreen extends ScreenPanel {
         adviceArea.setCaretPosition(0);
 
         saveButton.setEnabled(true);
-        showMessage(matches.size() + " plans matched, best fit first.", true);
+        return true;
+    }
+
+    private void clearMatches() {
+        matches = List.of();
+        lastProfile = null;
+        matchModel.setRowCount(0);
+        adviceArea.setText("");
+        saveButton.setEnabled(false);
+    }
+
+    private UserProfile profileFromFields() {
+        return new UserProfile(
+                nameField.getText(),
+                (Gender) genderBox.getSelectedItem(),
+                (Integer) ageSpinner.getValue(),
+                (Integer) heightSpinner.getValue(),
+                ((Number) weightSpinner.getValue()).doubleValue(),
+                (ExperienceLevel) levelBox.getSelectedItem(),
+                (TrainingGoal) goalBox.getSelectedItem(),
+                (Integer) daysSpinner.getValue(),
+                (SessionDuration) durationBox.getSelectedItem());
+    }
+
+    private void applyProfileToFields(UserProfile profile) {
+        nameField.setText(profile.getName());
+        genderBox.setSelectedItem(profile.getGender());
+        ageSpinner.setValue(profile.getAge());
+        heightSpinner.setValue(profile.getHeightCm());
+        weightSpinner.setValue(profile.getWeightKg());
+        levelBox.setSelectedItem(profile.getExperienceLevel());
+        goalBox.setSelectedItem(profile.getGoal());
+        daysSpinner.setValue(profile.getDaysPerWeek());
+        durationBox.setSelectedItem(profile.getSessionDuration());
+    }
+
+    private void startEditing() {
+        showForm();
+        saveButton.setEnabled(false);
+        showInfo("Change any field, then find matching plans again.");
+    }
+
+    private void cancelEditing() {
+        Optional<UserProfile> saved;
+        try {
+            saved = context.getProfileStore().load();
+        } catch (PlanDataException e) {
+            showMessage("Could not read your saved profile: " + e.getMessage(), false);
+            return;
+        }
+
+        if (saved.isEmpty()) {
+            showMessage("No saved profile yet. Find matching plans to save one.", false);
+            return;
+        }
+
+        applyProfileToFields(saved.get());
+        renderSummary(saved.get());
+        showSummary();
+        saveButton.setEnabled(!matches.isEmpty());
+        showInfo("Changes discarded.");
+    }
+
+    private void showForm() {
+        profileCards.show(profileViews, "form");
+    }
+
+    private void showSummary() {
+        profileCards.show(profileViews, "summary");
     }
 
     private void saveSelection() {
@@ -299,8 +491,18 @@ public final class PlanScreen extends ScreenPanel {
         navigator.refreshStatus();
     }
 
-    private void showMessage(String text, boolean success) {
+    private static String noMatchText(UserProfile profile) {
+        return "No preset plan for \"" + profile.getGoal().getLabel()
+                + "\" at " + profile.getExperienceLevel().getLabel() + " level.";
+    }
+
+    private void showInfo(String text) {
+        message.setForeground(Theme.MUTED);
         message.setText(text);
+    }
+
+    private void showMessage(String text, boolean success) {
         message.setForeground(success ? Theme.ACCENT : Theme.DANGER);
+        message.setText(text);
     }
 }
