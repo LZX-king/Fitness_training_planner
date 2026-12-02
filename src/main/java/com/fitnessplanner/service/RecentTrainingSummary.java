@@ -23,11 +23,18 @@ public record RecentTrainingSummary(int trainingDays, int sessions, int planCoun
 
     public String description() {
         if (sessions == 0) return "No sessions in the last 30 days. Record a session to start tracking.";
-        int change = trainingDays - previousTrainingDays;
-        String comparison = change > 0 ? change + " more training days than the previous 30 days."
-                : change < 0 ? -change + " fewer training days than the previous 30 days."
-                : "The same number of training days as the previous 30 days.";
         return "Last 30 days: " + trainingDays + " training days, " + sessions
-                + " sessions, " + planCount + " plans. " + comparison;
+                + " sessions, " + planCount + " plans. " + comparisonText();
+    }
+
+    public String comparisonText() {
+        if (sessions == 0) return "No sessions in the last 30 days.";
+        int change = trainingDays - previousTrainingDays;
+        String comparison = change > 0 ? change + " more training "
+                        + (change == 1 ? "day" : "days") + " than the previous 30 days."
+                : change < 0 ? -change + " fewer training "
+                        + (change == -1 ? "day" : "days") + " than the previous 30 days."
+                : "The same number of training days as the previous 30 days.";
+        return comparison;
     }
 }

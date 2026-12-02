@@ -11,6 +11,16 @@ public interface ScreenNavigator {
 
     void showScreen(Screen screen);
 
+    /** Open a particular saved training session in History. */
+    default void showHistorySession(String sessionId) {
+        showScreen(Screen.HISTORY);
+    }
+
+    /** Open Record Session with a suggested training day selected. */
+    default void showLogDay(int dayNumber) {
+        showScreen(Screen.LOG);
+    }
+
     /** 让主窗口重新读取状态栏内容，例如保存新计划之后。 */
     default void refreshStatus() {
     }

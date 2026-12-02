@@ -11,7 +11,7 @@ import com.fitnessplanner.repository.file.FileProfileStore;
 import org.junit.Test;
 
 import javax.swing.JButton;
-import javax.swing.JTable;
+import javax.swing.JComboBox;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
@@ -25,7 +25,7 @@ import static org.junit.Assert.*;
 
 public class LogScreenEditingTest {
     @Test
-    public void clickingSaveWhileSetCellIsBeingEditedPersistsTheTypedValueAndShowsFeedback()
+    public void enteringIndividualSetsAndSavingPersistsTheAmountsAndShowsFeedback()
             throws Exception {
         var directory = Files.createTempDirectory("log-screen-");
         var database = directory.resolve("db");
@@ -44,10 +44,25 @@ public class LogScreenEditingTest {
                 public void showScreen(Screen next) { }
             });
             screen.onShow();
-            JTable table = find(screen, JTable.class);
-            assertNotNull(table);
-            assertTrue(table.editCellAt(0, 2));
-            ((JTextField) table.getEditorComponent()).setText("12,10,8");
+            JButton addSet = findButton(screen, "+ Add set");
+            assertNotNull(addSet);
+            addSet.doClick();
+            addSet.doClick();
+            List<JTextField> setFields = new ArrayList<>();
+            collectSetFields(screen, setFields);
+            assertTrue(setFields.size() >= 3);
+            setFields.get(0).setText("12");
+            setFields.get(1).setText("10");
+            setFields.get(2).setText("8");
+            JComboBox<?> dayBox = find(screen, JComboBox.class);
+            assertNotNull(dayBox);
+            dayBox.setSelectedIndex(1);
+            dayBox.setSelectedIndex(0);
+            setFields.clear();
+            collectSetFields(screen, setFields);
+            assertEquals("12", setFields.get(0).getText());
+            assertEquals("10", setFields.get(1).getText());
+            assertEquals("8", setFields.get(2).getText());
             JButton save = findButton(screen, "Save session");
             assertNotNull(save);
             save.doClick();
@@ -60,15 +75,11 @@ public class LogScreenEditingTest {
         assertTrue(messages.get(0), messages.get(0).contains("First session recorded"));
     }
 
-    private static JButton findButton(Container root, String text) {
+    private static void collectSetFields(Container root, List<JTextField> fields) {
         for (Component component : root.getComponents()) {
-            if (component instanceof JButton button && text.equals(button.getText())) return button;
-            if (component instanceof Container child) {
-                JButton found = findButton(child, text);
-                if (found != null) return found;
-            }
+            if (component instanceof JTextField field && field.getColumns() == 7) fields.add(field);
+            if (component instanceof Container child) collectSetFields(child, fields);
         }
-        return null;
     }
 
     private static <T> T find(Container root, Class<T> type) {
@@ -76,6 +87,17 @@ public class LogScreenEditingTest {
             if (type.isInstance(component)) return type.cast(component);
             if (component instanceof Container child) {
                 T found = find(child, type);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static JButton findButton(Container root, String text) {
+        for (Component component : root.getComponents()) {
+            if (component instanceof JButton button && text.equals(button.getText())) return button;
+            if (component instanceof Container child) {
+                JButton found = findButton(child, text);
                 if (found != null) return found;
             }
         }

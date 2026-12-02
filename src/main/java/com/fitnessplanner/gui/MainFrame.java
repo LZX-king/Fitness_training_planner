@@ -98,6 +98,18 @@ public final class MainFrame extends JFrame implements ScreenNavigator {
         statusLabel.setText(currentScreen.getTitle() + "   |   " + currentPlanSummary());
     }
 
+    @Override
+    public void showHistorySession(String sessionId) {
+        showScreen(Screen.HISTORY);
+        ((HistoryScreen) screens.get(Screen.HISTORY)).showSession(sessionId);
+    }
+
+    @Override
+    public void showLogDay(int dayNumber) {
+        showScreen(Screen.LOG);
+        ((LogScreen) screens.get(Screen.LOG)).selectDayNumber(dayNumber);
+    }
+
     private ScreenPanel createScreen(Screen screen) {
         return switch (screen) {
             case HOME -> new HomeScreen(context, this);
@@ -148,6 +160,9 @@ public final class MainFrame extends JFrame implements ScreenNavigator {
 
         ButtonGroup groupButtons = new ButtonGroup();
         for (Screen screen : Screen.values()) {
+            if (screen == Screen.HOME) nav.add(navSection("TRAIN"));
+            if (screen == Screen.HISTORY) nav.add(navSection("REVIEW"));
+            if (screen == Screen.TIPS) nav.add(navSection("EXPLORE"));
             NavButton button = new NavButton(screen.getTitle());
             button.addActionListener(e -> showScreen(screen));
             groupButtons.add(button);
@@ -164,6 +179,15 @@ public final class MainFrame extends JFrame implements ScreenNavigator {
         sidebar.add(navWrapper, BorderLayout.CENTER);
         sidebar.add(createSidebarFooter(), BorderLayout.SOUTH);
         return sidebar;
+    }
+
+    private JLabel navSection(String title) {
+        JLabel label = new JLabel(title);
+        label.setFont(Theme.font(Font.BOLD, 11));
+        label.setForeground(new Color(0x8A97A6));
+        label.setBorder(new EmptyBorder(15, 14, 7, 0));
+        label.setAlignmentX(LEFT_ALIGNMENT);
+        return label;
     }
 
     private JPanel createSidebarFooter() {

@@ -1,6 +1,6 @@
 # Fitness Training Planner
 
-Assignment 1 Java command-line application for Group 7.
+Group 7's Assignment 2 Swing application, built on the Assignment 1 Java command-line project.
 
 ## Build and run
 
@@ -10,9 +10,9 @@ Install JDK 23 or a later compatible JDK and Maven. Open a terminal in this fold
 mvn compile exec:java
 ```
 
-The main class is `com.fitnessplanner.Main`. Maven may download its standard plugins and dependencies on the first run. No account, API key, or database service is required.
+The main class is `com.fitnessplanner.Main`; it opens the Swing GUI by default. Maven may download its standard plugins and dependencies on the first run. No account, API key, or database server is required.
 
-Preset plans and exercises are included in `src/main/resources/data`. The program creates a `data` folder relative to the working directory to save the selected plan and training sessions. Run the program from the same folder to load those records on the next launch.
+Preset plans and exercises are included in `src/main/resources/data`. Run the program from the same folder each time to reopen its local database.
 
 ## Assignment 2 GUI and Derby storage
 
@@ -22,7 +22,9 @@ Run the Swing GUI from the project folder:
 mvn compile exec:java
 ```
 
-The GUI creates an embedded Derby database in `data/planner-db`. On first launch, it imports the bundled preset plans and exercises from CSV; later launches read them from Derby. The selected plan and training records are also stored in Derby. The original command-line application still uses its Assignment 1 file storage.
+The GUI creates an embedded Derby database in `data/planner-db`. On first launch, it imports the bundled preset plans and exercises from CSV; later launches read them from Derby. The selected plan, previously used plans, 0–5 star ratings and training records are stored in Derby. The original command-line application still uses its Assignment 1 file storage (`mvn compile exec:java '-Dexec.args=--cui'` in PowerShell).
+
+The GUI's main flow is: view the current and previously used plans in **Choose Plan**; switch back to a used plan without losing its sessions; record actual amounts in separate set fields under **Record Session**; filter or correct sessions in **History**; and browse all plans' sessions in **Calendar**. The calendar compares distinct training days in the last 30 days with the preceding 30 days. **Diet Tips** contains general goal-based advice. **Creators** recommends YouTube channels, which open in the system's default browser.
 
 After editing the bundled CSV files, explicitly refresh the Derby preset catalog from the project folder:
 

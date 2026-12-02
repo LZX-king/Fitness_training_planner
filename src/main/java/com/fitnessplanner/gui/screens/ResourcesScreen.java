@@ -3,28 +3,25 @@ package com.fitnessplanner.gui.screens;
 import com.fitnessplanner.gui.AppContext;
 import com.fitnessplanner.gui.ScreenNavigator;
 import com.fitnessplanner.gui.Theme;
+import com.fitnessplanner.exception.PlanDataException;
 import com.fitnessplanner.model.enums.ExperienceLevel;
 import com.fitnessplanner.model.enums.TrainingGoal;
 import com.fitnessplanner.service.TrainingResourceAdvisor.Recommendation;
 
 import javax.swing.BorderFactory;
-import javax.swing.DefaultListCellRenderer;
-import javax.swing.DefaultListModel;
+import javax.swing.Box;
+import javax.swing.BoxLayout;
 import javax.swing.JComboBox;
 import javax.swing.JButton;
 import javax.swing.JLabel;
-import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JOptionPane;
 import javax.swing.JScrollPane;
-import javax.swing.border.EmptyBorder;
 import java.awt.BorderLayout;
-import java.awt.Component;
+import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.Desktop;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -41,10 +38,9 @@ public final class ResourcesScreen extends ScreenPanel {
     private final AppContext context;
     private final JComboBox<TrainingGoal> goalBox = new JComboBox<>(TrainingGoal.values());
     private final JComboBox<ExperienceLevel> levelBox = new JComboBox<>(ExperienceLevel.values());
-    private final DefaultListModel<Recommendation> model = new DefaultListModel<>();
-    private final JList<Recommendation> list = new JList<>(model);
-    private final JButton openButton = Theme.primaryButton("Open selected channel");
-    private final JLabel status = new JLabel("Select a channel, then open it in your browser.");
+    private final JPanel recommendationList = new JPanel();
+    private final JLabel basis = new JLabel();
+    private final JLabel status = new JLabel("Recommendations open YouTube channels in your default browser.");
 
     public ResourcesScreen(AppContext context, ScreenNavigator navigator) {
         super(navigator);
@@ -62,38 +58,25 @@ public final class ResourcesScreen extends ScreenPanel {
         controls.add(controlLabel("Level"));
         controls.add(levelBox);
 
-        list.setCellRenderer(new RecommendationRenderer());
-        list.setBackground(Theme.SURFACE);
-        list.setSelectionBackground(new java.awt.Color(0xE8F2E9));
-        list.setSelectionForeground(Theme.TEXT);
-        list.addListSelectionListener(e -> openButton.setEnabled(list.getSelectedValue() != null));
-        list.addMouseListener(new MouseAdapter() {
-            @Override public void mouseClicked(MouseEvent event) {
-                int row = list.locationToIndex(event.getPoint());
-                if (event.getClickCount() == 2 && row >= 0
-                        && list.getCellBounds(row, row).contains(event.getPoint())) {
-                    list.setSelectedIndex(row);
-                    openSelected();
-                }
-            }
-        });
-
-        JScrollPane scroll = new JScrollPane(list);
+        recommendationList.setLayout(new BoxLayout(recommendationList, BoxLayout.Y_AXIS));
+        recommendationList.setBackground(Theme.SURFACE);
+        JScrollPane scroll = new JScrollPane(recommendationList);
         scroll.setBorder(BorderFactory.createEmptyBorder());
         scroll.getViewport().setBackground(Theme.SURFACE);
+        scroll.getVerticalScrollBar().setUnitIncrement(18);
 
         JPanel card = card();
-        card.add(controls, BorderLayout.NORTH);
+        JPanel heading = new JPanel(new BorderLayout(0, 8));
+        heading.setOpaque(false);
+        basis.setFont(Theme.font(Font.BOLD, 14));
+        basis.setForeground(Theme.ACCENT);
+        heading.add(basis, BorderLayout.NORTH);
+        heading.add(controls, BorderLayout.SOUTH);
+        card.add(heading, BorderLayout.NORTH);
         card.add(scroll, BorderLayout.CENTER);
-        openButton.setEnabled(false);
-        openButton.addActionListener(e -> openSelected());
         status.setFont(Theme.font(Font.PLAIN, 12));
         status.setForeground(Theme.MUTED);
-        JPanel actions = new JPanel(new BorderLayout(10, 0));
-        actions.setOpaque(false);
-        actions.add(openButton, BorderLayout.WEST);
-        actions.add(status, BorderLayout.CENTER);
-        card.add(actions, BorderLayout.SOUTH);
+        card.add(status, BorderLayout.SOUTH);
         add(card, BorderLayout.CENTER);
     }
 
@@ -104,6 +87,21 @@ public final class ResourcesScreen extends ScreenPanel {
 
     @Override
     public void onShow() {
+        try {
+            context.getProfileStore().load().ifPresent(profile -> {
+                goalBox.setSelectedItem(profile.getGoal());
+                levelBox.setSelectedItem(profile.getExperienceLevel());
+            });
+        } catch (PlanDataException e) {
+            status.setForeground(Theme.DANGER);
+            status.setText("Could not read saved profile; choose a goal and level above.");
+        }
+        context.getSelectionStore().load()
+                .flatMap(selection -> context.getPlanRepository().findById(selection.getPlanId()))
+                .ifPresent(plan -> {
+                    goalBox.setSelectedItem(plan.getGoal());
+                    levelBox.setSelectedItem(plan.getLevel());
+                });
         refresh();
     }
 
@@ -114,14 +112,45 @@ public final class ResourcesScreen extends ScreenPanel {
             return;
         }
 
-        model.clear();
-        context.getResourceAdvisor().recommend(goal, level).forEach(model::addElement);
-        list.setSelectedIndex(0);
+        basis.setText("For " + goal.getLabel() + " · " + level.getLabel()
+                + "  |  YouTube channel recommendations");
+        recommendationList.removeAll();
+        var recommendations = context.getResourceAdvisor().recommend(goal, level);
+        status.setForeground(Theme.MUTED);
+        status.setText("Recommendations open YouTube channels in your default browser.");
+        if (recommendations.isEmpty()) {
+            recommendationList.add(body("No channels for this combination. Try another goal or level."));
+        }
+        for (Recommendation recommendation : recommendations) {
+            JPanel item = new JPanel(new BorderLayout(16, 0));
+            item.setBackground(Theme.SURFACE);
+            item.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(Theme.BORDER),
+                    BorderFactory.createEmptyBorder(16, 18, 16, 18)));
+            item.setAlignmentX(LEFT_ALIGNMENT);
+            item.setMaximumSize(new Dimension(Integer.MAX_VALUE, 130));
+            JPanel text = new JPanel(new BorderLayout(0, 8));
+            text.setOpaque(false);
+            JLabel name = new JLabel(recommendation.getResource().getName());
+            name.setFont(Theme.font(Font.BOLD, 16));
+            name.setForeground(Theme.TEXT);
+            text.add(name, BorderLayout.NORTH);
+            JLabel reason = new JLabel("<html><div style='width:320px'>"
+                    + recommendation.getReason() + "</div></html>");
+            reason.setFont(Theme.font(Font.PLAIN, 13));
+            text.add(reason, BorderLayout.CENTER);
+            item.add(text, BorderLayout.CENTER);
+            JButton open = Theme.secondaryButton("Open channel");
+            open.addActionListener(e -> openChannel(recommendation));
+            item.add(open, BorderLayout.EAST);
+            recommendationList.add(item);
+            recommendationList.add(Box.createVerticalStrut(10));
+        }
+        recommendationList.revalidate();
+        recommendationList.repaint();
     }
 
-    private void openSelected() {
-        Recommendation selected = list.getSelectedValue();
-        if (selected == null) return;
+    private void openChannel(Recommendation selected) {
         try {
             URI uri = channelUri(selected.getResource().getUrl());
             if (!Desktop.isDesktopSupported() || !Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
@@ -154,23 +183,4 @@ public final class ResourcesScreen extends ScreenPanel {
         return label;
     }
 
-    private static final class RecommendationRenderer extends DefaultListCellRenderer {
-
-        private static final long serialVersionUID = 1L;
-
-        @Override
-        public Component getListCellRendererComponent(JList<?> list, Object value, int index,
-                                                      boolean selected, boolean focus) {
-            JLabel label = (JLabel) super.getListCellRendererComponent(
-                    list, value, index, selected, focus);
-            if (value instanceof Recommendation recommendation) {
-                label.setText("<html><b>" + recommendation.getResource().getName() + "</b><br>"
-                        + "<span style='color:#64748B'>" + recommendation.getReason() + "</span><br>"
-                        + "<span style='color:#2E7D32'>"
-                        + recommendation.getResource().getUrl() + "</span></html>");
-                label.setBorder(new EmptyBorder(8, 10, 8, 10));
-            }
-            return label;
-        }
-    }
 }
