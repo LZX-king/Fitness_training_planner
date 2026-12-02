@@ -12,7 +12,10 @@ import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JProgressBar;
+import javax.swing.JTextArea;
 import java.awt.BorderLayout;
+import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridLayout;
@@ -32,9 +35,12 @@ public final class HomeScreen extends ScreenPanel {
     private final AppContext context;
     private final JLabel planName = new JLabel();
     private final JLabel planMeta = new JLabel();
+    private final JLabel planSchedule = new JLabel();
     private final JLabel totalSessions = new JLabel();
     private final JLabel totalSessionsCaption = new JLabel("Sessions recorded overall");
     private final JLabel weeklyProgress = new JLabel();
+    private final JProgressBar weeklyBar = new JProgressBar(0, 100);
+    private final JTextArea recentActivity = new JTextArea();
 
     public HomeScreen(AppContext context, ScreenNavigator navigator) {
         super(navigator);
@@ -44,10 +50,15 @@ public final class HomeScreen extends ScreenPanel {
 
         JPanel cards = new JPanel(new GridLayout(1, 2, 18, 0));
         cards.setOpaque(false);
+        cards.setPreferredSize(new Dimension(0, 250));
         cards.add(buildPlanCard());
         cards.add(buildActivityCard());
 
-        add(cards, BorderLayout.CENTER);
+        JPanel dashboard = new JPanel(new BorderLayout(0, 18));
+        dashboard.setOpaque(false);
+        dashboard.add(cards, BorderLayout.NORTH);
+        dashboard.add(buildRecentCard(), BorderLayout.CENTER);
+        add(dashboard, BorderLayout.CENTER);
         add(buildQuickActions(), BorderLayout.SOUTH);
     }
 
@@ -58,8 +69,10 @@ public final class HomeScreen extends ScreenPanel {
 
     @Override
     public void onShow() {
+        List<TrainingSession> sessions = context.getLogService().history();
         refreshPlanCard();
-        refreshActivityCard();
+        refreshActivityCard(sessions);
+        refreshRecentActivity(sessions);
     }
 
     private JPanel buildPlanCard() {
@@ -78,9 +91,15 @@ public final class HomeScreen extends ScreenPanel {
         planMeta.setForeground(Theme.MUTED);
         planMeta.setAlignmentX(LEFT_ALIGNMENT);
 
+        planSchedule.setFont(Theme.font(Font.PLAIN, 13));
+        planSchedule.setForeground(Theme.MUTED);
+        planSchedule.setAlignmentX(LEFT_ALIGNMENT);
+
         info.add(planName);
         info.add(Box.createVerticalStrut(6));
         info.add(planMeta);
+        info.add(Box.createVerticalStrut(14));
+        info.add(planSchedule);
         card.add(info, BorderLayout.CENTER);
 
         JButton choose = Theme.primaryButton("Choose or change plan");
@@ -113,11 +132,19 @@ public final class HomeScreen extends ScreenPanel {
         weeklyProgress.setForeground(Theme.MUTED);
         weeklyProgress.setAlignmentX(LEFT_ALIGNMENT);
 
+        weeklyBar.setStringPainted(false);
+        weeklyBar.setForeground(Theme.ACCENT);
+        weeklyBar.setBackground(Theme.BACKGROUND);
+        weeklyBar.setMaximumSize(new Dimension(Integer.MAX_VALUE, 14));
+        weeklyBar.setAlignmentX(LEFT_ALIGNMENT);
+
         info.add(totalSessions);
         info.add(Box.createVerticalStrut(4));
         info.add(totalSessionsCaption);
         info.add(Box.createVerticalStrut(10));
         info.add(weeklyProgress);
+        info.add(Box.createVerticalStrut(10));
+        info.add(weeklyBar);
         card.add(info, BorderLayout.CENTER);
 
         JButton record = Theme.secondaryButton("Record a session");
@@ -127,6 +154,19 @@ public final class HomeScreen extends ScreenPanel {
         actions.setOpaque(false);
         actions.add(record);
         card.add(actions, BorderLayout.SOUTH);
+        return card;
+    }
+
+    private JPanel buildRecentCard() {
+        JPanel card = card();
+        card.add(sectionTitle("Recent sessions"), BorderLayout.NORTH);
+        recentActivity.setEditable(false);
+        recentActivity.setOpaque(false);
+        recentActivity.setFont(Theme.font(Font.PLAIN, 13));
+        recentActivity.setForeground(Theme.TEXT);
+        recentActivity.setLineWrap(true);
+        recentActivity.setWrapStyleWord(true);
+        card.add(recentActivity, BorderLayout.CENTER);
         return card;
     }
 
@@ -154,23 +194,29 @@ public final class HomeScreen extends ScreenPanel {
         if (selection.isPresent()) {
             planName.setText(selection.get().getPlanName());
             planMeta.setText("Saved " + selection.get().getFormattedTimestamp());
+            planSchedule.setText(context.getPlanRepository().findById(selection.get().getPlanId())
+                    .map(plan -> plan.getDaysPerWeek() + " days/week  |  "
+                            + plan.getMinutes() + " minutes/session  |  " + plan.getSetting())
+                    .orElse("Plan details unavailable; choose another plan."));
         } else {
             planName.setText("No plan selected yet");
             planMeta.setText("Pick a plan to start recording sessions.");
+            planSchedule.setText(" ");
         }
     }
 
-    private void refreshActivityCard() {
-        List<TrainingSession> sessions = context.getLogService().history();
+    private void refreshActivityCard(List<TrainingSession> sessions) {
         totalSessions.setText(String.valueOf(sessions.size()));
         Optional<SelectedPlan> selection = context.getSelectionStore().load();
         if (selection.isEmpty()) {
             weeklyProgress.setText("Choose a plan to track this week's training days.");
+            weeklyBar.setValue(0);
             return;
         }
         Optional<TrainingPlan> plan = context.getPlanRepository().findById(selection.get().getPlanId());
         if (plan.isEmpty()) {
             weeklyProgress.setText("Current plan is unavailable; choose another plan.");
+            weeklyBar.setValue(0);
             return;
         }
         Optional<TrainingSession> currentPlanSession = sessions.stream()
@@ -181,5 +227,24 @@ public final class HomeScreen extends ScreenPanel {
                 .completedDays()).orElse(0);
         weeklyProgress.setText("This week (Mon-Sun): " + completedDays + " / "
                 + plan.get().getDaysPerWeek() + " training days for current plan");
+        weeklyBar.setValue(Math.min(100, completedDays * 100 / plan.get().getDaysPerWeek()));
+    }
+
+    private void refreshRecentActivity(List<TrainingSession> sessions) {
+        if (sessions.isEmpty()) {
+            recentActivity.setText("No sessions yet. Choose a plan and record your first training day.");
+            return;
+        }
+        StringBuilder lines = new StringBuilder();
+        for (int i = 0; i < Math.min(3, sessions.size()); i++) {
+            TrainingSession session = sessions.get(i);
+            String name = context.getPlanRepository().findById(session.getPlanId())
+                    .map(TrainingPlan::getName).orElse(session.getPlanId());
+            if (i > 0) lines.append("\n\n");
+            lines.append(session.getDate()).append("  |  ")
+                    .append(name).append("  |  Day ").append(session.getDayNumber())
+                    .append("  |  ").append(session.getResults().size()).append(" exercises");
+        }
+        recentActivity.setText(lines.toString());
     }
 }

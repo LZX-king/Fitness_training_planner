@@ -22,6 +22,7 @@ import javax.swing.JTextField;
 import javax.swing.table.DefaultTableModel;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
+import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
@@ -55,7 +56,9 @@ public final class LogScreen extends ScreenPanel {
         }
     };
     private final JTable table = new JTable(model);
-    private final JTextArea message = new JTextArea(5, 1);
+    private final JLabel statusMessage = new JLabel(" ");
+    private final JTextArea feedbackArea = new JTextArea(4, 1);
+    private final JPanel feedbackCard = new JPanel(new BorderLayout(0, 8));
     private final JLabel emptyMessage = new JLabel();
 
     private TrainingPlan plan;
@@ -120,7 +123,18 @@ public final class LogScreen extends ScreenPanel {
         dayBox.addActionListener(e -> reloadTable());
         controls.add(dayBox);
 
-        card.add(controls, BorderLayout.NORTH);
+        JTextArea inputHint = new JTextArea("Actual sets: 12,10,8 means three sets; 4x6 means four sets of six. Leave a row blank to skip that exercise.", 2, 1);
+        inputHint.setEditable(false);
+        inputHint.setOpaque(false);
+        inputHint.setLineWrap(true);
+        inputHint.setWrapStyleWord(true);
+        inputHint.setFont(Theme.font(Font.PLAIN, 12));
+        inputHint.setForeground(Theme.MUTED);
+        JPanel inputHeader = new JPanel(new BorderLayout(0, 12));
+        inputHeader.setOpaque(false);
+        inputHeader.add(controls, BorderLayout.NORTH);
+        inputHeader.add(inputHint, BorderLayout.SOUTH);
+        card.add(inputHeader, BorderLayout.NORTH);
 
         table.setRowHeight(30);
         table.setFillsViewportHeight(true);
@@ -143,20 +157,30 @@ public final class LogScreen extends ScreenPanel {
         actions.setOpaque(false);
         actions.add(save);
 
-        JPanel footer = new JPanel(new BorderLayout(0, 4));
+        JPanel footer = new JPanel(new BorderLayout(0, 8));
         footer.setOpaque(false);
-        footer.add(body("Type 4x6 for 4 sets of 6 reps, or 12,10,8 for each set. "
-                        + "Leave a row blank to skip it."),
-                BorderLayout.NORTH);
-        footer.add(actions, BorderLayout.CENTER);
-        footer.add(message, BorderLayout.SOUTH);
+        footer.add(actions, BorderLayout.NORTH);
+        statusMessage.setFont(Theme.font(Font.PLAIN, 12));
+        statusMessage.setForeground(Theme.MUTED);
+        footer.add(statusMessage, BorderLayout.CENTER);
 
-        message.setEditable(false);
-        message.setOpaque(false);
-        message.setLineWrap(true);
-        message.setWrapStyleWord(true);
-        message.setFont(Theme.font(Font.PLAIN, 12));
-        message.setForeground(Theme.MUTED);
+        feedbackCard.setBackground(new Color(0xF1F8F1));
+        feedbackCard.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(Theme.ACCENT, 1),
+                BorderFactory.createEmptyBorder(12, 14, 12, 14)));
+        JLabel feedbackTitle = new JLabel("Training feedback");
+        feedbackTitle.setFont(Theme.font(Font.BOLD, 14));
+        feedbackTitle.setForeground(Theme.ACCENT);
+        feedbackCard.add(feedbackTitle, BorderLayout.NORTH);
+        feedbackArea.setEditable(false);
+        feedbackArea.setOpaque(false);
+        feedbackArea.setLineWrap(true);
+        feedbackArea.setWrapStyleWord(true);
+        feedbackArea.setFont(Theme.font(Font.PLAIN, 13));
+        feedbackArea.setForeground(Theme.TEXT);
+        feedbackCard.add(feedbackArea, BorderLayout.CENTER);
+        feedbackCard.setVisible(false);
+        footer.add(feedbackCard, BorderLayout.SOUTH);
 
         card.add(footer, BorderLayout.SOUTH);
         return card;
@@ -264,13 +288,14 @@ public final class LogScreen extends ScreenPanel {
             var feedback = context.getFeedbackService().summarize(session, history);
             var week = context.getFeedbackService().summarizeWeek(
                     session, history, plan.getDaysPerWeek(), LocalDate.now());
-            showMessage("Session saved for " + session.getDate() + ", " + day.getTitle() + ".\n"
-                    + "This session: " + feedback.exerciseCount() + " exercises, "
+            showMessage("Session saved for " + session.getDate() + ", " + day.getTitle() + ".", true);
+            feedbackArea.setText("This session: " + feedback.exerciseCount() + " exercises, "
                     + feedback.totalSetCount() + " sets. Total sessions: "
                     + feedback.totalSessionCount() + ".\n"
                     + "Training days this week: " + week.completedDays() + " / "
                     + week.plannedDaysPerWeek() + ".\n"
-                    + feedback.encouragement(), true);
+                    + feedback.encouragement());
+            feedbackCard.setVisible(true);
         } catch (RuntimeException e) {
             showMessage("Session saved (ID: " + session.getSessionId()
                     + "), but feedback could not be shown: " + e.getMessage(), false);
@@ -304,7 +329,8 @@ public final class LogScreen extends ScreenPanel {
     }
 
     private void showMessage(String text, boolean success) {
-        message.setText(text);
-        message.setForeground(success ? Theme.ACCENT : Theme.DANGER);
+        feedbackCard.setVisible(false);
+        statusMessage.setText(text);
+        statusMessage.setForeground(success ? Theme.ACCENT : Theme.DANGER);
     }
 }

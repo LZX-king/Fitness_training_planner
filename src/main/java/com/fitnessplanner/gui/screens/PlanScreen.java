@@ -24,6 +24,7 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSpinner;
 import javax.swing.JTable;
+import javax.swing.JTabbedPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.SpinnerNumberModel;
@@ -36,7 +37,6 @@ import java.awt.Font;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -289,46 +289,38 @@ public final class PlanScreen extends ScreenPanel {
 
         JPanel detailsCard = new JPanel(new BorderLayout(0, 8));
         detailsCard.setOpaque(false);
-        JPanel detailsHeading = new JPanel(new BorderLayout(0, 3));
-        detailsHeading.setOpaque(false);
-        detailsHeading.add(sectionTitle("Plan details"), BorderLayout.NORTH);
         previewLabel.setFont(Theme.font(Font.PLAIN, 12));
         previewLabel.setForeground(Theme.MUTED);
-        detailsHeading.add(previewLabel, BorderLayout.SOUTH);
-        detailsCard.add(detailsHeading, BorderLayout.NORTH);
+        detailsCard.add(previewLabel, BorderLayout.NORTH);
         detailsArea.setEditable(false);
         detailsArea.setLineWrap(true);
         detailsArea.setWrapStyleWord(true);
-        detailsArea.setFont(Theme.font(Font.PLAIN, 13));
+        detailsArea.setFont(Theme.font(Font.PLAIN, 14));
         detailsArea.setForeground(Theme.TEXT);
         detailsArea.setBackground(Theme.SURFACE);
+        detailsArea.setBorder(BorderFactory.createEmptyBorder(8, 6, 8, 6));
         detailsArea.setText("Choose a matching plan to see its training days and equipment.");
         previewLabel.setText("Previewing: no plan selected");
         JScrollPane detailsScroll = new JScrollPane(detailsArea);
         detailsScroll.setBorder(BorderFactory.createEmptyBorder());
         detailsScroll.getViewport().setBackground(Theme.SURFACE);
         detailsCard.add(detailsScroll, BorderLayout.CENTER);
-        results.add(detailsCard, BorderLayout.CENTER);
-
-        JPanel adviceCard = new JPanel(new BorderLayout(0, 8));
-        adviceCard.setOpaque(false);
-        adviceCard.add(sectionTitle("What this means for you"), BorderLayout.NORTH);
-
         adviceArea.setEditable(false);
         adviceArea.setLineWrap(true);
         adviceArea.setWrapStyleWord(true);
-        adviceArea.setFont(Theme.font(Font.PLAIN, 13));
+        adviceArea.setFont(Theme.font(Font.PLAIN, 14));
         adviceArea.setForeground(Theme.TEXT);
         adviceArea.setBackground(Theme.SURFACE);
-        adviceArea.setBorder(BorderFactory.createEmptyBorder(2, 2, 2, 2));
+        adviceArea.setBorder(BorderFactory.createEmptyBorder(12, 8, 8, 8));
 
         JScrollPane adviceScroll = new JScrollPane(adviceArea);
         adviceScroll.setBorder(BorderFactory.createEmptyBorder());
-        adviceScroll.setPreferredSize(new Dimension(0, 110));
         adviceScroll.getViewport().setBackground(Theme.SURFACE);
-        adviceCard.add(adviceScroll, BorderLayout.CENTER);
 
-        results.add(adviceCard, BorderLayout.SOUTH);
+        JTabbedPane detailTabs = new JTabbedPane();
+        detailTabs.addTab("Training days", detailsCard);
+        detailTabs.addTab("Personal advice", adviceScroll);
+        results.add(detailTabs, BorderLayout.CENTER);
         card.add(results, BorderLayout.CENTER);
 
         saveButton.setEnabled(false);
@@ -429,18 +421,6 @@ public final class PlanScreen extends ScreenPanel {
         }
         matchTable.setRowSelectionInterval(0, 0);
 
-        List<TrainingPlan> candidates = new ArrayList<>();
-        for (PlanMatch match : matches) {
-            candidates.add(match.getPlan());
-        }
-        StringBuilder notes = new StringBuilder();
-        for (String note : context.getBodyMetricsAdvisor()
-                .advise(profile, matches.get(0).getPlan(), candidates)) {
-            notes.append("- ").append(note).append("\n\n");
-        }
-        adviceArea.setText(notes.toString().stripTrailing());
-        adviceArea.setCaretPosition(0);
-
         saveButton.setEnabled(true);
         return true;
     }
@@ -459,26 +439,28 @@ public final class PlanScreen extends ScreenPanel {
         if (row < 0 || row >= matches.size()) {
             detailsArea.setText("Choose a matching plan to see its training days and equipment.");
             previewLabel.setText("Previewing: no plan selected");
+            adviceArea.setText("");
             return;
         }
         TrainingPlan plan = matches.get(row).getPlan();
+        renderAdviceFor(plan);
         boolean inUse = context.getSelectionStore().load()
                 .map(selection -> selection.getPlanId().equals(plan.getId())).orElse(false);
         previewLabel.setText("Previewing: " + plan.getId() + " " + plan.getName()
                 + (inUse ? " (currently in use)" : " (not yet in use)"));
         StringBuilder details = new StringBuilder();
         details.append(plan.getName()).append("\n")
-                .append("Setting: ").append(plan.getSetting()).append("\n")
-                .append("Equipment: ").append(plan.getEquipment()).append("\n")
-                .append(plan.getSummary()).append("\n");
+                .append("SETTING  ").append(plan.getSetting()).append("\n")
+                .append("EQUIPMENT  ").append(plan.getEquipment()).append("\n")
+                .append("ABOUT  ").append(plan.getSummary()).append("\n");
         for (PlanDay day : plan.getDays()) {
-            details.append("\n").append(day.getTitle()).append("\n");
+            details.append("\n").append(day.getTitle().toUpperCase()).append("\n");
             int number = 0;
             for (Exercise exercise : day.getExercises()) {
                 details.append("  ").append(++number).append(". ")
-                        .append(exercise.getName()).append(" - ")
-                        .append(exercise.getDosage()).append("; ")
-                        .append(exercise.getEquipment());
+                        .append(exercise.getName()).append("  |  ")
+                        .append(exercise.getDosage()).append("\n")
+                        .append("      Equipment: ").append(exercise.getEquipment());
                 if (!exercise.getNote().isBlank()) {
                     details.append("; ").append(exercise.getNote());
                 }
@@ -487,6 +469,21 @@ public final class PlanScreen extends ScreenPanel {
         }
         detailsArea.setText(details.toString());
         detailsArea.setCaretPosition(0);
+    }
+
+    private void renderAdviceFor(TrainingPlan plan) {
+        if (lastProfile == null) {
+            adviceArea.setText("");
+            return;
+        }
+        List<TrainingPlan> candidates = matches.stream().map(PlanMatch::getPlan).toList();
+        StringBuilder notes = new StringBuilder();
+        for (String note : context.getBodyMetricsAdvisor().advise(lastProfile, plan, candidates)) {
+            if (notes.length() > 0) notes.append("\n\n");
+            notes.append("- ").append(note);
+        }
+        adviceArea.setText(notes.toString());
+        adviceArea.setCaretPosition(0);
     }
 
     private UserProfile profileFromFields() {

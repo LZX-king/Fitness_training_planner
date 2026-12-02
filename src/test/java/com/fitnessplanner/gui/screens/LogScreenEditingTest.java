@@ -50,8 +50,7 @@ public class LogScreenEditingTest {
             JButton save = findButton(screen, "Save session");
             assertNotNull(save);
             save.doClick();
-            JTextArea feedback = find(screen, JTextArea.class);
-            messages.add(feedback.getText());
+            messages.add(findFeedbackText(screen));
         });
 
         assertEquals(1, sessions.findAll().size());
@@ -80,5 +79,19 @@ public class LogScreenEditingTest {
             }
         }
         return null;
+    }
+
+    private static String findFeedbackText(Container root) {
+        for (Component component : root.getComponents()) {
+            if (component instanceof JTextArea area
+                    && area.getText().contains("First session recorded")) {
+                return area.getText();
+            }
+            if (component instanceof Container child) {
+                String found = findFeedbackText(child);
+                if (!found.isEmpty()) return found;
+            }
+        }
+        return "";
     }
 }
