@@ -12,28 +12,27 @@ import com.fitnessplanner.model.TrainingSession;
 import com.fitnessplanner.service.TrainingLogService;
 
 import javax.swing.*;
-import javax.swing.table.DefaultTableModel;
 import java.awt.*;
 import java.time.LocalDate;
-import java.time.format.DateTimeParseException;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Date;
 
 /** Edit one existing session using its original plan and stable session ID. */
 final class SessionCorrectionDialog extends JDialog {
     private final TrainingLogService service;
     private final TrainingSession original;
     private final Runnable afterSave;
-    private final JTextField dateField;
+    private final JSpinner dateSpinner;
     private final JComboBox<PlanDay> dayBox = new JComboBox<>();
-    private final DefaultTableModel model = new DefaultTableModel(
-            new Object[]{"Exercise", "Planned", "Actual sets"}, 0) {
-        @Override public boolean isCellEditable(int row, int column) { return column == 2; }
-    };
-    private final JTable table = new JTable(model);
-    private final JLabel message = new JLabel("Enter each set as 12,10,8 or use 3x12.");
+    private final JPanel exerciseList = new JPanel();
+    private final List<ExerciseRow> exerciseRows = new ArrayList<>();
+    private final Map<Integer, List<List<String>>> drafts = new LinkedHashMap<>();
+    private int loadedDayNumber;
+    private final JLabel message = new JLabel("Edit actual amounts one set at a time.");
 
     SessionCorrectionDialog(Component parent, TrainingLogService service, TrainingSession original,
                             TrainingPlan plan, Runnable afterSave) {
@@ -42,22 +41,27 @@ final class SessionCorrectionDialog extends JDialog {
         this.service = service;
         this.original = original;
         this.afterSave = afterSave;
-        this.dateField = new JTextField(original.getDate().toString(), 12);
+        this.dateSpinner = new JSpinner(new SpinnerDateModel());
+        dateSpinner.setValue(Date.from(original.getDate().atStartOfDay(ZoneId.systemDefault()).toInstant()));
+        dateSpinner.setEditor(new JSpinner.DateEditor(dateSpinner, "yyyy-MM-dd"));
 
         setLayout(new BorderLayout(12, 12));
         JPanel top = new JPanel(new FlowLayout(FlowLayout.LEFT, 12, 10));
         top.add(new JLabel("Plan: " + plan.getName()));
-        top.add(new JLabel("Date (YYYY-MM-DD):"));
-        top.add(dateField);
+        top.add(new JLabel("Date:"));
+        dateSpinner.setPreferredSize(new Dimension(120, 28));
+        top.add(dateSpinner);
         top.add(new JLabel("Day:"));
         for (PlanDay day : plan.getDays()) dayBox.addItem(day);
         dayBox.setPreferredSize(new Dimension(240, 28));
         top.add(dayBox);
         add(top, BorderLayout.NORTH);
 
-        table.setRowHeight(28);
-        table.setFillsViewportHeight(true);
-        add(new JScrollPane(table), BorderLayout.CENTER);
+        exerciseList.setLayout(new BoxLayout(exerciseList, BoxLayout.Y_AXIS));
+        exerciseList.setBackground(Theme.SURFACE);
+        JScrollPane exerciseScroll = new JScrollPane(exerciseList);
+        exerciseScroll.getVerticalScrollBar().setUnitIncrement(18);
+        add(exerciseScroll, BorderLayout.CENTER);
 
         JButton save = Theme.primaryButton("Save correction");
         save.addActionListener(e -> save());
@@ -86,51 +90,149 @@ final class SessionCorrectionDialog extends JDialog {
     }
 
     private void loadDay() {
-        model.setRowCount(0);
+        if (loadedDayNumber != 0) drafts.put(loadedDayNumber, snapshot());
+        exerciseList.removeAll();
+        exerciseRows.clear();
         PlanDay day = (PlanDay) dayBox.getSelectedItem();
         if (day == null) return;
-        for (Exercise exercise : day.getExercises()) {
-            String actual = "";
-            if (day.getDayNumber() == original.getDayNumber()) {
+        loadedDayNumber = day.getDayNumber();
+        List<List<String>> saved = drafts.get(loadedDayNumber);
+        for (int i = 0; i < day.getExercises().size(); i++) {
+            Exercise exercise = day.getExercises().get(i);
+            ExerciseRow row = new ExerciseRow(exercise, i + 1);
+            exerciseRows.add(row);
+            exerciseList.add(row.panel);
+            exerciseList.add(Box.createVerticalStrut(8));
+            if (saved != null && i < saved.size()) row.restore(saved.get(i));
+            else if (loadedDayNumber == original.getDayNumber()) {
                 for (ExerciseResult result : original.getResults()) {
                     if (exercise.getExerciseId().equals(result.getExerciseId())) {
                         List<String> amounts = new ArrayList<>();
-                        for (SetResult set : result.getSets()) {
+                        for (SetResult set : result.getSets())
                             amounts.add(Integer.toString(set.getActualAmount()));
-                        }
-                        actual = String.join(",", amounts);
+                        row.restore(amounts);
                         break;
                     }
                 }
             }
-            model.addRow(new Object[]{exercise.getName(), exercise.getDosage(), actual});
         }
+        exerciseList.revalidate();
+        exerciseList.repaint();
+    }
+
+    private List<List<String>> snapshot() {
+        List<List<String>> values = new ArrayList<>();
+        for (ExerciseRow row : exerciseRows) values.add(row.values());
+        return values;
     }
 
     private void save() {
-        if (table.isEditing() && !table.getCellEditor().stopCellEditing()) return;
         try {
-            LocalDate date = LocalDate.parse(dateField.getText().trim());
+            dateSpinner.commitEdit();
+            LocalDate date = ((Date) dateSpinner.getValue()).toInstant()
+                    .atZone(ZoneId.systemDefault()).toLocalDate();
             PlanDay day = (PlanDay) dayBox.getSelectedItem();
             if (day == null) throw new InvalidInputException("Choose a training day.");
             Map<Integer, List<Integer>> sets = new LinkedHashMap<>();
-            for (int row = 0; row < model.getRowCount(); row++) {
-                String value = String.valueOf(model.getValueAt(row, 2)).trim();
-                if (!value.isEmpty()) {
-                    try {
-                        sets.put(row + 1, ActualSetsParser.parse(value));
-                    } catch (IllegalArgumentException e) {
-                        throw new InvalidInputException(model.getValueAt(row, 0) + ": " + e.getMessage());
-                    }
-                }
+            for (int i = 0; i < exerciseRows.size(); i++) {
+                List<Integer> amounts = exerciseRows.get(i).readValues();
+                if (!amounts.isEmpty()) sets.put(i + 1, amounts);
             }
             service.correctSession(original.getSessionId(), date, day.getDayNumber(), sets);
             dispose();
             afterSave.run();
-        } catch (DateTimeParseException e) {
-            showError("Date must use YYYY-MM-DD.");
+        } catch (java.text.ParseException e) {
+            showError("Choose a valid training date.");
+        } catch (IllegalArgumentException e) {
+            showError(e.getMessage());
         } catch (InvalidInputException | PlanDataException e) {
             showError(e.getMessage());
+        }
+    }
+
+    private final class ExerciseRow {
+        private final Exercise exercise;
+        private final JPanel panel = new JPanel(new BorderLayout(0, 8));
+        private final JPanel setRows = new JPanel();
+        private final List<JTextField> fields = new ArrayList<>();
+
+        ExerciseRow(Exercise exercise, int number) {
+            this.exercise = exercise;
+            panel.setBackground(Theme.SURFACE);
+            panel.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(Theme.BORDER),
+                    BorderFactory.createEmptyBorder(10, 12, 10, 12)));
+            panel.setAlignmentX(LEFT_ALIGNMENT);
+            panel.setMaximumSize(new Dimension(Integer.MAX_VALUE, 600));
+            JLabel title = new JLabel(number + ". " + exercise.getName()
+                    + "   ·   Planned: " + exercise.getDosage());
+            title.setFont(Theme.font(Font.BOLD, 13));
+            panel.add(title, BorderLayout.NORTH);
+            setRows.setOpaque(false);
+            setRows.setLayout(new BoxLayout(setRows, BoxLayout.Y_AXIS));
+            panel.add(setRows, BorderLayout.CENTER);
+            JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+            actions.setOpaque(false);
+            JButton add = Theme.secondaryButton("+ Add set");
+            add.addActionListener(e -> addSet(""));
+            JButton remove = Theme.secondaryButton("Remove last set");
+            remove.addActionListener(e -> {
+                if (fields.size() > 1) {
+                    fields.remove(fields.size() - 1);
+                    setRows.remove(setRows.getComponentCount() - 1);
+                    setRows.revalidate();
+                    setRows.repaint();
+                }
+            });
+            actions.add(add);
+            actions.add(remove);
+            panel.add(actions, BorderLayout.SOUTH);
+            addSet("");
+        }
+
+        void addSet(String value) {
+            JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 2));
+            row.setOpaque(false);
+            JTextField field = new JTextField(value, 7);
+            row.add(new JLabel("Set " + (fields.size() + 1)));
+            row.add(field);
+            row.add(new JLabel(exercise.getUnit()));
+            fields.add(field);
+            setRows.add(row);
+            setRows.revalidate();
+            setRows.repaint();
+        }
+
+        void restore(List<String> values) {
+            for (int i = 0; i < values.size(); i++) {
+                if (i == 0) fields.get(0).setText(values.get(0));
+                else addSet(values.get(i));
+            }
+        }
+
+        List<String> values() {
+            return fields.stream().map(field -> field.getText().trim()).toList();
+        }
+
+        List<Integer> readValues() {
+            List<Integer> result = new ArrayList<>();
+            for (int i = 0; i < fields.size(); i++) {
+                JTextField field = fields.get(i);
+                field.setBorder(BorderFactory.createLineBorder(Theme.BORDER));
+                String raw = field.getText().trim();
+                if (raw.isEmpty()) continue;
+                try {
+                    int amount = Integer.parseInt(raw);
+                    if (amount < 1) throw new NumberFormatException();
+                    result.add(amount);
+                } catch (NumberFormatException e) {
+                    field.setBorder(BorderFactory.createLineBorder(Theme.DANGER, 2));
+                    field.requestFocusInWindow();
+                    throw new IllegalArgumentException(exercise.getName() + ", set " + (i + 1)
+                            + ": enter a positive whole number of " + exercise.getUnit() + ".");
+                }
+            }
+            return result;
         }
     }
 
