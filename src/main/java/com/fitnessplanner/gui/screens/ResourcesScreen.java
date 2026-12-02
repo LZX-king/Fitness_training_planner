@@ -11,20 +11,28 @@ import javax.swing.BorderFactory;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.DefaultListModel;
 import javax.swing.JComboBox;
+import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
+import javax.swing.JOptionPane;
 import javax.swing.JScrollPane;
 import javax.swing.border.EmptyBorder;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.Desktop;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.io.IOException;
+import java.net.URI;
+import java.net.URISyntaxException;
 
 /**
  * 训练创作者推荐：按目标与经验等级调用 TrainingResourceAdvisor。
  * <p>
- * 这是界面层复用服务层的第二个示例，后续可换成可点击打开的链接列表。
+ * 选择频道后可通过系统默认浏览器打开其 YouTube 页面。
  */
 public final class ResourcesScreen extends ScreenPanel {
 
@@ -35,6 +43,8 @@ public final class ResourcesScreen extends ScreenPanel {
     private final JComboBox<ExperienceLevel> levelBox = new JComboBox<>(ExperienceLevel.values());
     private final DefaultListModel<Recommendation> model = new DefaultListModel<>();
     private final JList<Recommendation> list = new JList<>(model);
+    private final JButton openButton = Theme.primaryButton("Open selected channel");
+    private final JLabel status = new JLabel("Select a channel, then open it in your browser.");
 
     public ResourcesScreen(AppContext context, ScreenNavigator navigator) {
         super(navigator);
@@ -56,6 +66,17 @@ public final class ResourcesScreen extends ScreenPanel {
         list.setBackground(Theme.SURFACE);
         list.setSelectionBackground(new java.awt.Color(0xE8F2E9));
         list.setSelectionForeground(Theme.TEXT);
+        list.addListSelectionListener(e -> openButton.setEnabled(list.getSelectedValue() != null));
+        list.addMouseListener(new MouseAdapter() {
+            @Override public void mouseClicked(MouseEvent event) {
+                int row = list.locationToIndex(event.getPoint());
+                if (event.getClickCount() == 2 && row >= 0
+                        && list.getCellBounds(row, row).contains(event.getPoint())) {
+                    list.setSelectedIndex(row);
+                    openSelected();
+                }
+            }
+        });
 
         JScrollPane scroll = new JScrollPane(list);
         scroll.setBorder(BorderFactory.createEmptyBorder());
@@ -64,6 +85,15 @@ public final class ResourcesScreen extends ScreenPanel {
         JPanel card = card();
         card.add(controls, BorderLayout.NORTH);
         card.add(scroll, BorderLayout.CENTER);
+        openButton.setEnabled(false);
+        openButton.addActionListener(e -> openSelected());
+        status.setFont(Theme.font(Font.PLAIN, 12));
+        status.setForeground(Theme.MUTED);
+        JPanel actions = new JPanel(new BorderLayout(10, 0));
+        actions.setOpaque(false);
+        actions.add(openButton, BorderLayout.WEST);
+        actions.add(status, BorderLayout.CENTER);
+        card.add(actions, BorderLayout.SOUTH);
         add(card, BorderLayout.CENTER);
     }
 
@@ -87,6 +117,34 @@ public final class ResourcesScreen extends ScreenPanel {
         model.clear();
         context.getResourceAdvisor().recommend(goal, level).forEach(model::addElement);
         list.setSelectedIndex(0);
+    }
+
+    private void openSelected() {
+        Recommendation selected = list.getSelectedValue();
+        if (selected == null) return;
+        try {
+            URI uri = channelUri(selected.getResource().getUrl());
+            if (!Desktop.isDesktopSupported() || !Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
+                throw new IOException("No desktop browser is available.");
+            }
+            Desktop.getDesktop().browse(uri);
+            status.setForeground(Theme.MUTED);
+            status.setText("Opening " + selected.getResource().getName() + " in your browser.");
+        } catch (IOException | URISyntaxException | IllegalArgumentException | UnsupportedOperationException e) {
+            status.setForeground(Theme.DANGER);
+            status.setText("Could not open browser. You can copy the channel URL from the dialog.");
+            JOptionPane.showInputDialog(this, "Could not open your browser. Copy this URL:",
+                    selected.getResource().getUrl());
+        }
+    }
+
+    static URI channelUri(String url) throws URISyntaxException {
+        URI uri = new URI(url);
+        if (!"https".equalsIgnoreCase(uri.getScheme())
+                || !"www.youtube.com".equalsIgnoreCase(uri.getHost())) {
+            throw new IllegalArgumentException("Only HTTPS YouTube channel links are supported.");
+        }
+        return uri;
     }
 
     private JLabel controlLabel(String text) {
