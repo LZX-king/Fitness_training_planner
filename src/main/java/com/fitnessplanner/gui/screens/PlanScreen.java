@@ -5,6 +5,8 @@ import com.fitnessplanner.gui.AppContext;
 import com.fitnessplanner.gui.ScreenNavigator;
 import com.fitnessplanner.gui.Theme;
 import com.fitnessplanner.model.SelectedPlan;
+import com.fitnessplanner.model.Exercise;
+import com.fitnessplanner.model.PlanDay;
 import com.fitnessplanner.model.TrainingPlan;
 import com.fitnessplanner.model.UserProfile;
 import com.fitnessplanner.model.enums.ExperienceLevel;
@@ -79,6 +81,7 @@ public final class PlanScreen extends ScreenPanel {
         }
     };
     private final JTable matchTable = new JTable(matchModel);
+    private final JTextArea detailsArea = new JTextArea();
     private final JTextArea adviceArea = new JTextArea();
     private final JTextArea message = new JTextArea(2, 1);
     private final JButton saveButton = Theme.primaryButton("Save selection");
@@ -136,6 +139,8 @@ public final class PlanScreen extends ScreenPanel {
         clearMatches();
         if (loadError != null) {
             showMessage(loadError, false);
+        } else if (context.getSelectionStore().load().isPresent()) {
+            showInfo("Your selected plan is still active. Enter your profile once to see matching plans here.");
         } else {
             showInfo("Fill in your profile to see matching plans.");
         }
@@ -260,14 +265,34 @@ public final class PlanScreen extends ScreenPanel {
         matchTable.getColumnModel().getColumn(2).setPreferredWidth(60);
         matchTable.getColumnModel().getColumn(3).setPreferredWidth(75);
         matchTable.getColumnModel().getColumn(4).setPreferredWidth(80);
+        matchTable.getSelectionModel().addListSelectionListener(e -> {
+            if (!e.getValueIsAdjusting()) renderSelectedPlanDetails();
+        });
 
         JScrollPane tableScroll = new JScrollPane(matchTable);
         tableScroll.setBorder(BorderFactory.createEmptyBorder());
+        tableScroll.setPreferredSize(new Dimension(0, 130));
         tableScroll.getViewport().setBackground(Theme.SURFACE);
 
         JPanel results = new JPanel(new BorderLayout(0, 14));
         results.setOpaque(false);
-        results.add(tableScroll, BorderLayout.CENTER);
+        results.add(tableScroll, BorderLayout.NORTH);
+
+        JPanel detailsCard = new JPanel(new BorderLayout(0, 8));
+        detailsCard.setOpaque(false);
+        detailsCard.add(sectionTitle("Selected plan details"), BorderLayout.NORTH);
+        detailsArea.setEditable(false);
+        detailsArea.setLineWrap(true);
+        detailsArea.setWrapStyleWord(true);
+        detailsArea.setFont(Theme.font(Font.PLAIN, 13));
+        detailsArea.setForeground(Theme.TEXT);
+        detailsArea.setBackground(Theme.SURFACE);
+        detailsArea.setText("Choose a matching plan to see its training days and equipment.");
+        JScrollPane detailsScroll = new JScrollPane(detailsArea);
+        detailsScroll.setBorder(BorderFactory.createEmptyBorder());
+        detailsScroll.getViewport().setBackground(Theme.SURFACE);
+        detailsCard.add(detailsScroll, BorderLayout.CENTER);
+        results.add(detailsCard, BorderLayout.CENTER);
 
         JPanel adviceCard = new JPanel(new BorderLayout(0, 8));
         adviceCard.setOpaque(false);
@@ -409,7 +434,38 @@ public final class PlanScreen extends ScreenPanel {
         lastProfile = null;
         matchModel.setRowCount(0);
         adviceArea.setText("");
+        detailsArea.setText("Choose a matching plan to see its training days and equipment.");
         saveButton.setEnabled(false);
+    }
+
+    private void renderSelectedPlanDetails() {
+        int row = matchTable.getSelectedRow();
+        if (row < 0 || row >= matches.size()) {
+            detailsArea.setText("Choose a matching plan to see its training days and equipment.");
+            return;
+        }
+        TrainingPlan plan = matches.get(row).getPlan();
+        StringBuilder details = new StringBuilder();
+        details.append(plan.getName()).append("\n")
+                .append("Setting: ").append(plan.getSetting()).append("\n")
+                .append("Equipment: ").append(plan.getEquipment()).append("\n")
+                .append(plan.getSummary()).append("\n");
+        for (PlanDay day : plan.getDays()) {
+            details.append("\n").append(day.getTitle()).append("\n");
+            int number = 0;
+            for (Exercise exercise : day.getExercises()) {
+                details.append("  ").append(++number).append(". ")
+                        .append(exercise.getName()).append(" - ")
+                        .append(exercise.getDosage()).append("; ")
+                        .append(exercise.getEquipment());
+                if (!exercise.getNote().isBlank()) {
+                    details.append("; ").append(exercise.getNote());
+                }
+                details.append("\n");
+            }
+        }
+        detailsArea.setText(details.toString());
+        detailsArea.setCaretPosition(0);
     }
 
     private UserProfile profileFromFields() {

@@ -169,7 +169,7 @@ public final class MainFrame extends JFrame implements ScreenNavigator {
         footer.setOpaque(false);
         footer.setBorder(new EmptyBorder(12, 22, 20, 22));
 
-        JLabel version = new JLabel("Project 2 - GUI skeleton");
+        JLabel version = new JLabel("Assignment 2 - Swing GUI");
         version.setFont(Theme.font(Font.PLAIN, 11));
         version.setForeground(new Color(0x8A97A6));
 
