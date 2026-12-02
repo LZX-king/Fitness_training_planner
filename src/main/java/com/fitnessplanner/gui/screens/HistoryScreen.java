@@ -3,6 +3,8 @@ package com.fitnessplanner.gui.screens;
 import com.fitnessplanner.gui.AppContext;
 import com.fitnessplanner.gui.ScreenNavigator;
 import com.fitnessplanner.gui.Theme;
+import com.fitnessplanner.exception.InvalidInputException;
+import com.fitnessplanner.exception.PlanDataException;
 import com.fitnessplanner.model.ExerciseResult;
 import com.fitnessplanner.model.PlanDay;
 import com.fitnessplanner.model.SetResult;
@@ -18,6 +20,7 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.ListSelectionModel;
+import javax.swing.JOptionPane;
 import javax.swing.table.DefaultTableModel;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
@@ -60,6 +63,7 @@ public final class HistoryScreen extends ScreenPanel {
     private final JTable detailTable = new JTable(detailModel);
     private final JLabel detailTitle = new JLabel("Select a session to see its exercises.");
     private final JLabel detailId = new JLabel(" ");
+    private final JButton correctButton = Theme.secondaryButton("Correct selected");
 
     private List<TrainingSession> sessions = List.of();
 
@@ -112,6 +116,10 @@ public final class HistoryScreen extends ScreenPanel {
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
         actions.setOpaque(false);
         actions.add(refresh);
+        correctButton.setEnabled(false);
+        correctButton.addActionListener(e -> correctSelected());
+        actions.add(Box.createHorizontalStrut(12));
+        actions.add(correctButton);
         card.add(actions, BorderLayout.SOUTH);
         return card;
     }
@@ -184,6 +192,7 @@ public final class HistoryScreen extends ScreenPanel {
 
     private void showDetails() {
         int row = sessionTable.getSelectedRow();
+        correctButton.setEnabled(row >= 0 && row < sessions.size());
         if (row < 0 || row >= sessions.size()) {
             clearDetails("Select a session to see its exercises.");
             return;
@@ -206,6 +215,7 @@ public final class HistoryScreen extends ScreenPanel {
     }
 
     private void clearDetails(String message) {
+        correctButton.setEnabled(false);
         detailTitle.setText(message);
         detailId.setText(" ");
         detailModel.setRowCount(0);
@@ -213,6 +223,21 @@ public final class HistoryScreen extends ScreenPanel {
 
     private TrainingPlan planOf(TrainingSession session) {
         return context.getPlanRepository().findById(session.getPlanId()).orElse(null);
+    }
+
+    private void correctSelected() {
+        int row = sessionTable.getSelectedRow();
+        if (row < 0 || row >= sessions.size()) return;
+        TrainingSession session = sessions.get(row);
+        try {
+            TrainingPlan originalPlan = context.getLogService()
+                    .getPlanForSession(session.getSessionId());
+            new SessionCorrectionDialog(this, context.getLogService(), session, originalPlan,
+                    this::refresh).setVisible(true);
+        } catch (InvalidInputException | PlanDataException e) {
+            JOptionPane.showMessageDialog(this, e.getMessage(), "Cannot correct session",
+                    JOptionPane.ERROR_MESSAGE);
+        }
     }
 
     private static String dayTitle(TrainingSession session, TrainingPlan plan) {
