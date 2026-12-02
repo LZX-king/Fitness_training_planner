@@ -57,6 +57,8 @@ public final class LogScreen extends ScreenPanel {
     private final Map<String, List<List<String>>> drafts = new LinkedHashMap<>();
     private String currentDraftKey;
     private final JLabel entrySummary = new JLabel("Fill at least one set to record a session.");
+    private final JButton viewSavedButton = Theme.secondaryButton("View saved session");
+    private String savedSessionId;
     private final JLabel statusMessage = new JLabel(" ");
     private final JTextArea feedbackArea = new JTextArea(4, 1);
     private final JPanel feedbackCard = new JPanel(new BorderLayout(0, 8));
@@ -164,10 +166,15 @@ public final class LogScreen extends ScreenPanel {
 
         JButton save = Theme.primaryButton("Save session");
         save.addActionListener(e -> saveSession());
+        viewSavedButton.setVisible(false);
+        viewSavedButton.addActionListener(e -> {
+            if (savedSessionId != null) navigator.showHistorySession(savedSessionId);
+        });
 
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 8));
         actions.setOpaque(false);
         actions.add(save);
+        actions.add(viewSavedButton);
 
         JPanel footer = new JPanel(new BorderLayout(0, 8));
         footer.setOpaque(false);
@@ -318,6 +325,7 @@ public final class LogScreen extends ScreenPanel {
     }
 
     private void showSavedFeedback(TrainingSession session, PlanDay day) {
+        savedSessionId = session.getSessionId();
         try {
             List<TrainingSession> history = context.getLogService().history();
             var feedback = context.getFeedbackService().summarize(session, history);
@@ -335,6 +343,7 @@ public final class LogScreen extends ScreenPanel {
             showMessage("Session saved (ID: " + session.getSessionId()
                     + "), but feedback could not be shown: " + e.getMessage(), false);
         }
+        viewSavedButton.setVisible(true);
     }
 
     /** Each entered set is a separate positive integer; blank exercises are skipped. */
@@ -472,6 +481,7 @@ public final class LogScreen extends ScreenPanel {
 
     private void showMessage(String text, boolean success) {
         feedbackCard.setVisible(false);
+        viewSavedButton.setVisible(false);
         statusMessage.setText(text);
         statusMessage.setForeground(success ? Theme.ACCENT : Theme.DANGER);
     }

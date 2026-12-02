@@ -67,6 +67,9 @@ public class LogScreenEditingTest {
             assertNotNull(save);
             save.doClick();
             messages.add(findFeedbackText(screen));
+            JButton viewSaved = findButton(screen, "View saved session");
+            assertNotNull(viewSaved);
+            assertTrue(viewSaved.isVisible());
         });
 
         assertEquals(1, sessions.findAll().size());

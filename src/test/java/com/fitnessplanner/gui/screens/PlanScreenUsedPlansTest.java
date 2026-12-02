@@ -13,7 +13,7 @@ import com.fitnessplanner.service.TrainingLogService;
 import org.junit.Test;
 
 import javax.swing.JButton;
-import javax.swing.JTable;
+import javax.swing.JLabel;
 import javax.swing.SwingUtilities;
 import java.awt.Component;
 import java.awt.Container;
@@ -48,16 +48,9 @@ public class PlanScreenUsedPlansTest {
                 public void showScreen(Screen next) { }
             });
             screen.onShow();
-            JTable usedTable = findUsedTable(screen);
-            assertNotNull(usedTable);
-            assertEquals(2, usedTable.getRowCount());
-            int oldRow = -1;
-            for (int i = 0; i < usedTable.getRowCount(); i++) {
-                if (usedTable.getValueAt(i, 0).toString().contains("Beginner Foundation")) oldRow = i;
-            }
-            assertTrue(oldRow >= 0);
-            usedTable.setRowSelectionInterval(oldRow, oldRow);
-            JButton switchButton = findButton(screen, "Switch to selected plan");
+            assertTrue(hasLabel(screen, "Beginner Foundation"));
+            assertTrue(hasLabel(screen, "Currently using:"));
+            JButton switchButton = findButton(screen, "Switch to this plan");
             assertNotNull(switchButton);
             assertTrue(switchButton.isEnabled());
             switchButton.doClick();
@@ -67,15 +60,14 @@ public class PlanScreenUsedPlansTest {
         assertEquals(1, sessions.findAll().size());
     }
 
-    private static JTable findUsedTable(Container root) {
+    private static boolean hasLabel(Container root, String text) {
         for (Component component : root.getComponents()) {
-            if (component instanceof JTable table && table.getColumnCount() == 4) return table;
+            if (component instanceof JLabel label && label.getText().contains(text)) return true;
             if (component instanceof Container child) {
-                JTable found = findUsedTable(child);
-                if (found != null) return found;
+                if (hasLabel(child, text)) return true;
             }
         }
-        return null;
+        return false;
     }
 
     private static JButton findButton(Container root, String text) {

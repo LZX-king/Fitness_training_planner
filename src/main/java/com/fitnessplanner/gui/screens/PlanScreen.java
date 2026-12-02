@@ -17,6 +17,8 @@ import com.fitnessplanner.model.enums.TrainingGoal;
 import com.fitnessplanner.service.PlanMatcher.PlanMatch;
 
 import javax.swing.BorderFactory;
+import javax.swing.Box;
+import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
@@ -84,18 +86,7 @@ public final class PlanScreen extends ScreenPanel {
         }
     };
     private final JTable matchTable = new JTable(matchModel);
-    private final DefaultTableModel usedModel = new DefaultTableModel(
-            new Object[]{"Plan name", "Sessions", "Last trained", "Rating"}, 0) {
-        private static final long serialVersionUID = 1L;
-
-        @Override
-        public boolean isCellEditable(int row, int column) {
-            return false;
-        }
-    };
-    private final JTable usedTable = new JTable(usedModel);
-    private final JButton resumeButton = Theme.primaryButton("Resume selected plan");
-    private final JButton rateButton = Theme.secondaryButton("Rate plan");
+    private final JPanel usedCards = new JPanel();
     private final JLabel usedMessage = new JLabel();
     private final JLabel usedCurrentLabel = new JLabel();
     private final JLabel currentPlanLabel = new JLabel();
@@ -186,7 +177,7 @@ public final class PlanScreen extends ScreenPanel {
     private JPanel buildProfileCard() {
         JPanel card = card();
         card.setPreferredSize(new Dimension(360, 0));
-        card.add(sectionTitle("Your training profile"), BorderLayout.NORTH);
+        card.add(sectionTitle("Your profile summary"), BorderLayout.NORTH);
 
         profileViews.setOpaque(false);
         profileViews.add(buildSummaryPanel(), "summary");
@@ -377,71 +368,31 @@ public final class PlanScreen extends ScreenPanel {
         usedCurrentLabel.setForeground(Theme.ACCENT);
         heading.add(usedCurrentLabel, BorderLayout.SOUTH);
         card.add(heading, BorderLayout.NORTH);
-
-        usedTable.setRowHeight(38);
-        usedTable.setFillsViewportHeight(true);
-        usedTable.setShowGrid(false);
-        usedTable.getTableHeader().setReorderingAllowed(false);
-        usedTable.getColumnModel().getColumn(0).setPreferredWidth(390);
-        usedTable.getColumnModel().getColumn(1).setPreferredWidth(80);
-        usedTable.getColumnModel().getColumn(2).setPreferredWidth(125);
-        usedTable.getColumnModel().getColumn(3).setPreferredWidth(85);
-        usedTable.getSelectionModel().addListSelectionListener(e -> {
-            if (!e.getValueIsAdjusting()) {
-                int row = usedTable.getSelectedRow();
-                boolean current = row >= 0 && row < usedPlans.size()
-                        && context.getSelectionStore().load()
-                        .map(selection -> selection.getPlanId().equals(usedPlans.get(row).planId()))
-                        .orElse(false);
-                resumeButton.setEnabled(row >= 0 && row < usedPlans.size() && !current
-                        && context.getPlanRepository().findById(usedPlans.get(row).planId()).isPresent());
-                rateButton.setEnabled(row >= 0 && row < usedPlans.size());
-            }
-        });
-        JScrollPane scroll = new JScrollPane(usedTable);
+        usedCards.setLayout(new BoxLayout(usedCards, BoxLayout.Y_AXIS));
+        usedCards.setBackground(Theme.SURFACE);
+        JScrollPane scroll = new JScrollPane(usedCards);
         scroll.setBorder(BorderFactory.createEmptyBorder());
         scroll.getViewport().setBackground(Theme.SURFACE);
+        scroll.getVerticalScrollBar().setUnitIncrement(18);
         card.add(scroll, BorderLayout.CENTER);
-
-        resumeButton.setText("Switch to selected plan");
-        resumeButton.setEnabled(false);
-        resumeButton.addActionListener(e -> resumeSelectedPlan());
-        rateButton.setEnabled(false);
-        rateButton.addActionListener(e -> rateSelectedPlan());
         usedMessage.setFont(Theme.font(Font.PLAIN, 12));
         usedMessage.setForeground(Theme.MUTED);
-        JPanel footer = new JPanel(new BorderLayout(0, 8));
-        footer.setOpaque(false);
-        footer.add(usedMessage, BorderLayout.NORTH);
-        JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
-        actions.setOpaque(false);
-        actions.add(resumeButton);
-        actions.add(rateButton);
-        footer.add(actions, BorderLayout.SOUTH);
-        card.add(footer, BorderLayout.SOUTH);
+        card.add(usedMessage, BorderLayout.SOUTH);
         return card;
     }
 
     private void refreshUsedPlans() {
         usedPlans = context.getUsedPlanStore().findAll();
-        usedModel.setRowCount(0);
+        usedCards.removeAll();
         for (UsedPlan used : usedPlans) {
-            String name = context.getPlanRepository().findById(used.planId())
-                    .map(TrainingPlan::getName).orElse("Preset unavailable");
-            boolean current = context.getSelectionStore().load()
-                    .map(selection -> selection.getPlanId().equals(used.planId())).orElse(false);
-            String stars = used.rating() == null ? "" : "  " + "★".repeat(used.rating())
-                    + "☆".repeat(5 - used.rating());
-            usedModel.addRow(new Object[]{(current ? "CURRENT · " : "") + name + stars,
-                    used.sessionCount(),
-                    used.lastTrainedOn() == null ? "—" : used.lastTrainedOn(),
-                    used.rating() == null ? "Unrated" : used.rating() + "/5"});
+            usedCards.add(usedPlanRow(used));
+            usedCards.add(Box.createVerticalStrut(8));
         }
-        resumeButton.setEnabled(false);
-        rateButton.setEnabled(false);
+        usedCards.revalidate();
+        usedCards.repaint();
         usedMessage.setText(usedPlans.isEmpty()
                 ? "No plans used yet. Complete your profile below to find one."
-                : "Select a past plan to switch back. Its existing training records stay available.");
+                : "Switching plans keeps every plan's previous training records.");
         usedCurrentLabel.setText(context.getSelectionStore().load()
                 .map(selection -> "Currently using: " + selection.getPlanName()
                         + "  ·  " + usedPlans.stream()
@@ -450,15 +401,55 @@ public final class PlanScreen extends ScreenPanel {
                 .orElse("No plan selected yet"));
     }
 
-    private void rateSelectedPlan() {
-        int row = usedTable.getSelectedRow();
-        if (row < 0 || row >= usedPlans.size()) return;
-        String planId = usedPlans.get(row).planId();
+    private JPanel usedPlanRow(UsedPlan used) {
+        TrainingPlan plan = context.getPlanRepository().findById(used.planId()).orElse(null);
+        boolean current = context.getSelectionStore().load()
+                .map(selection -> selection.getPlanId().equals(used.planId())).orElse(false);
+        String name = plan == null ? used.planId() + " (preset unavailable)" : plan.getName();
+        JPanel row = new JPanel(new BorderLayout(12, 0));
+        row.setBackground(current ? new java.awt.Color(0xF1F8F1) : Theme.SURFACE);
+        row.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(current ? Theme.ACCENT : Theme.BORDER),
+                BorderFactory.createEmptyBorder(10, 12, 10, 12)));
+        row.setAlignmentX(LEFT_ALIGNMENT);
+        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 90));
+        JPanel info = new JPanel(new BorderLayout(0, 5));
+        info.setOpaque(false);
+        String stars = used.rating() == null ? "Unrated" : "★".repeat(used.rating())
+                + "☆".repeat(5 - used.rating());
+        JLabel title = new JLabel((current ? "CURRENT · " : "") + name + "   " + stars);
+        title.setFont(Theme.font(Font.BOLD, 14));
+        title.setForeground(Theme.TEXT);
+        info.add(title, BorderLayout.NORTH);
+        String details = used.sessionCount() + " sessions · Last trained: "
+                + (used.lastTrainedOn() == null ? "never" : used.lastTrainedOn());
+        if (plan != null) details += " · " + plan.getGoal().getLabel()
+                + " · " + plan.getDaysPerWeek() + " days/week";
+        JLabel meta = body(details);
+        info.add(meta, BorderLayout.SOUTH);
+        row.add(info, BorderLayout.CENTER);
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 5, 0));
+        actions.setOpaque(false);
+        JButton rate = Theme.secondaryButton("Rate");
+        rate.addActionListener(e -> rateSelectedPlan(used));
+        actions.add(rate);
+        if (!current) {
+            JButton resume = Theme.primaryButton("Switch to this plan");
+            resume.setEnabled(plan != null);
+            resume.addActionListener(e -> resumeSelectedPlan(used));
+            actions.add(resume);
+        }
+        row.add(actions, BorderLayout.EAST);
+        return row;
+    }
+
+    private void rateSelectedPlan(UsedPlan used) {
+        String planId = used.planId();
         String[] options = {"0", "1", "2", "3", "4", "5"};
         String choice = (String) JOptionPane.showInputDialog(this,
                 "Rate " + planId + " from 0 to 5 stars:", "Plan rating",
                 JOptionPane.QUESTION_MESSAGE, null, options,
-                usedPlans.get(row).rating() == null ? "0" : usedPlans.get(row).rating().toString());
+                used.rating() == null ? "0" : used.rating().toString());
         if (choice == null) return;
         try {
             context.getUsedPlanStore().rate(planId, Integer.parseInt(choice));
@@ -470,13 +461,10 @@ public final class PlanScreen extends ScreenPanel {
         }
     }
 
-    private void resumeSelectedPlan() {
-        int row = usedTable.getSelectedRow();
-        if (row < 0 || row >= usedPlans.size()) return;
-        Optional<TrainingPlan> plan = context.getPlanRepository().findById(usedPlans.get(row).planId());
+    private void resumeSelectedPlan(UsedPlan used) {
+        Optional<TrainingPlan> plan = context.getPlanRepository().findById(used.planId());
         if (plan.isEmpty()) {
             usedMessage.setText("This preset is no longer available.");
-            resumeButton.setEnabled(false);
             return;
         }
         String userName;
@@ -501,10 +489,6 @@ public final class PlanScreen extends ScreenPanel {
 
         int row = 0;
         addSummaryRow(row++, "Name", profile.getName());
-        addSummaryRow(row++, "Gender", profile.getGender().getLabel());
-        addSummaryRow(row++, "Age", String.valueOf(profile.getAge()));
-        addSummaryRow(row++, "Height", profile.getHeightCm() + " cm");
-        addSummaryRow(row++, "Weight", String.format("%.1f kg", profile.getWeightKg()));
         addSummaryRow(row++, "Experience", profile.getExperienceLevel().getLabel());
         addSummaryRow(row++, "Goal", profile.getGoal().getLabel());
         addSummaryRow(row++, "Days per week", String.valueOf(profile.getDaysPerWeek()));

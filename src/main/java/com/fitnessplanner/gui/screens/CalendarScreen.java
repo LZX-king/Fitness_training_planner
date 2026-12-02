@@ -187,11 +187,18 @@ public final class CalendarScreen extends ScreenPanel {
                 continue;
             }
             LocalDate date = month.atDay(dayNumber);
-            long count = sessions.stream().filter(s -> s.getDate().equals(date)).count();
+            List<TrainingSession> onDate = sessions.stream()
+                    .filter(s -> s.getDate().equals(date)).toList();
+            int count = onDate.size();
+            List<String> planIds = onDate.stream().map(TrainingSession::getPlanId).distinct().toList();
+            String marker = planIds.size() == 1 ? planIds.get(0) : planIds.size() + " plans";
             JButton day = new JButton("<html><center>" + dayNumber
                     + (date.equals(LocalDate.now()) ? " today" : "")
-                    + (count > 0 ? "<br><font color='#2E7D32'>● " + count + "</font>" : "")
+                    + (count > 0 ? "<br><font color='#2E7D32'>● " + count
+                            + " · " + marker + "</font>" : "")
                     + "</center></html>");
+            if (count > 0) day.setToolTipText(count + " sessions from "
+                    + String.join(", ", planIds));
             day.setFont(Theme.font(Font.PLAIN, 13));
             day.setBackground(date.equals(selectedDate) ? new java.awt.Color(0xDAEFD8) : Theme.SURFACE);
             day.setOpaque(true);
