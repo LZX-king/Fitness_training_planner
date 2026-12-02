@@ -5,17 +5,19 @@ import com.fitnessplanner.repository.PlanRepository;
 import com.fitnessplanner.repository.PlanSelectionStore;
 import com.fitnessplanner.repository.TrainingSessionStore;
 import com.fitnessplanner.repository.file.CsvPlanRepository;
-import com.fitnessplanner.repository.file.FilePlanSelectionStore;
-import com.fitnessplanner.repository.file.FileTrainingSessionStore;
+import com.fitnessplanner.repository.derby.DerbyPlanSelectionStore;
+import com.fitnessplanner.repository.derby.DerbyTrainingSessionStore;
+import com.fitnessplanner.repository.derby.DerbyPlanRepository;
 import com.fitnessplanner.service.BodyMetricsAdvisor;
 import com.fitnessplanner.service.DietTipProvider;
 import com.fitnessplanner.service.PlanMatcher;
 import com.fitnessplanner.service.TrainingLogService;
 import com.fitnessplanner.service.TrainingResourceAdvisor;
 
+import java.nio.file.Path;
+
 /**
- * GUI 的装配点，和 Main 里的 CUI 装配保持一致：
- * 这里 new 出文件仓库，再以接口注入服务与界面，Project 2 换 Derby 时只改这里。
+ * GUI 的装配点，通过仓库接口把具体存取实现交给服务与界面。
  */
 public final class AppContext {
 
@@ -46,10 +48,15 @@ public final class AppContext {
         this.resourceAdvisor = resourceAdvisor;
     }
 
-    /** 用随包 CSV 与本地文件存档装配一套默认依赖。 */
+    /** First launch seeds Derby from bundled CSV; subsequent launches read Derby. */
     public static AppContext createDefault() throws PlanDataException {
-        CsvPlanRepository planRepository = new CsvPlanRepository();
-        return of(planRepository, new FilePlanSelectionStore(), new FileTrainingSessionStore());
+        Path database = Path.of("data", "planner-db");
+        DerbyPlanRepository planRepository = new DerbyPlanRepository(database);
+        if (planRepository.findAll().isEmpty()) {
+            planRepository.importIfEmpty(new CsvPlanRepository());
+        }
+        return of(planRepository, new DerbyPlanSelectionStore(database),
+                new DerbyTrainingSessionStore(database));
     }
 
     /**

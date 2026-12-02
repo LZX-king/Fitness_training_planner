@@ -34,10 +34,7 @@ public final class GuiLauncher {
             context = AppContext.createDefault();
         } catch (PlanDataException e) {
             JOptionPane.showMessageDialog(null,
-                    "Could not load the preset training plans.\n"
-                            + "Reason: " + e.getMessage() + "\n"
-                            + "Check that src/main/resources/data/plans.csv "
-                            + "and plan_exercises.csv are present.",
+                    "Could not start Fitness Training Planner.\nReason: " + e.getMessage(),
                     "Fitness Training Planner",
                     JOptionPane.ERROR_MESSAGE);
             return;

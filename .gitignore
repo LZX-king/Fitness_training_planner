@@ -9,6 +9,7 @@ out/
 # ---- 运行时产生的用户数据（训练记录 / 所选计划），不应进版本库 ----
 # 只忽略仓库根目录的 data/；src/main/resources/data/ 是随包的计划素材，必须提交
 /data/
+/derby.log
 
 # ---- OS ----
 .DS_Store
