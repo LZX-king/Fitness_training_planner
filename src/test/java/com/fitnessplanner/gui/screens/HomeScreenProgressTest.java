@@ -49,8 +49,8 @@ public class HomeScreenProgressTest {
             label.set(findChecklistLabel(screen));
             weekly.set(findWeeklyLabel(screen));
         });
-        assertTrue(label.get(), label.get().contains("1 / " + pf01.getDays().get(0).getExercises().size()
-                + " exercises checked today"));
+        assertTrue(label.get(), label.get().contains("1 of " + pf01.getDays().get(0).getExercises().size()
+                + " exercises done"));
         assertTrue(weekly.get(), weekly.get().contains("1 / 3 training days for current plan"));
 
         selections.save(SelectedPlan.now(plans.findById("PF02").orElseThrow(), "Tester"));
@@ -62,13 +62,13 @@ public class HomeScreenProgressTest {
             label.set(findChecklistLabel(screen));
             weekly.set(findWeeklyLabel(screen));
         });
-        assertTrue(label.get(), label.get().startsWith("0 / "));
+        assertTrue(label.get(), label.get().contains("0 of "));
         assertTrue(weekly.get(), weekly.get().contains("0 / 3 training days for current plan"));
     }
 
     private static String findChecklistLabel(Container root) {
         for (Component component : root.getComponents()) {
-            if (component instanceof JLabel label && label.getText().contains("exercises checked today")) {
+            if (component instanceof JLabel label && label.getText().contains("exercises done")) {
                 return label.getText();
             }
             if (component instanceof Container child) {

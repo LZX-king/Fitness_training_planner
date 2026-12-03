@@ -15,10 +15,9 @@ import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
-import javax.swing.JComboBox;
 import javax.swing.BorderFactory;
-import javax.swing.JToggleButton;
 import javax.swing.JProgressBar;
+import javax.swing.SwingUtilities;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Dimension;
@@ -49,9 +48,13 @@ public final class HomeScreen extends ScreenPanel {
     private final JLabel totalSessions = new JLabel();
     private final JLabel weeklyProgress = new JLabel();
     private final JProgressBar weeklyBar = new JProgressBar(0, 100);
-    private final JComboBox<PlanDay> dayBox = new JComboBox<>();
+    private final JPanel dayChoices = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
     private final JPanel exerciseList = new JPanel();
     private final JLabel checklistStatus = new JLabel();
+    private final JProgressBar checklistBar = new JProgressBar(0, 100);
+    private final JButton recordDayButton = Theme.primaryButton("Record this training day  →");
+    private JScrollPane exerciseScroll;
+    private int selectedDayNumber = 1;
     private TrainingPlan currentPlan;
     private List<TrainingSession> sessions = List.of();
     private final Map<String, Set<String>> manualChecks = new HashMap<>();
@@ -127,21 +130,35 @@ public final class HomeScreen extends ScreenPanel {
 
     private JPanel buildChecklistCard() {
         JPanel card = card();
-        JPanel heading = new JPanel(new BorderLayout(0, 8));
+        JPanel heading = new JPanel(new BorderLayout(0, 12));
         heading.setOpaque(false);
         heading.add(sectionTitle("Today's training plan"), BorderLayout.NORTH);
-        dayBox.addActionListener(e -> refreshChecklist());
-        heading.add(dayBox, BorderLayout.SOUTH);
+        dayChoices.setOpaque(false);
+        heading.add(dayChoices, BorderLayout.SOUTH);
         card.add(heading, BorderLayout.NORTH);
         exerciseList.setOpaque(false);
         exerciseList.setLayout(new BoxLayout(exerciseList, BoxLayout.Y_AXIS));
-        JScrollPane listScroll = new JScrollPane(exerciseList);
-        listScroll.setBorder(BorderFactory.createEmptyBorder());
-        listScroll.getVerticalScrollBar().setUnitIncrement(16);
-        card.add(listScroll, BorderLayout.CENTER);
-        checklistStatus.setFont(Theme.font(Font.PLAIN, 12));
-        checklistStatus.setForeground(Theme.MUTED);
-        card.add(checklistStatus, BorderLayout.SOUTH);
+        exerciseScroll = new JScrollPane(exerciseList);
+        exerciseScroll.setBorder(BorderFactory.createEmptyBorder());
+        exerciseScroll.getViewport().setBackground(Theme.SURFACE);
+        exerciseScroll.getVerticalScrollBar().setUnitIncrement(16);
+        card.add(exerciseScroll, BorderLayout.CENTER);
+        JPanel footer = new JPanel(new BorderLayout(0, 10));
+        footer.setOpaque(false);
+        checklistStatus.setFont(Theme.font(Font.BOLD, 13));
+        checklistStatus.setForeground(Theme.TEXT);
+        footer.add(checklistStatus, BorderLayout.NORTH);
+        checklistBar.setStringPainted(false);
+        checklistBar.setForeground(Theme.ACCENT);
+        checklistBar.setBackground(Theme.BACKGROUND);
+        checklistBar.setPreferredSize(new Dimension(0, 8));
+        footer.add(checklistBar, BorderLayout.CENTER);
+        recordDayButton.addActionListener(e -> navigator.showLogDay(selectedDayNumber));
+        JPanel actionRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        actionRow.setOpaque(false);
+        actionRow.add(recordDayButton);
+        footer.add(actionRow, BorderLayout.SOUTH);
+        card.add(footer, BorderLayout.SOUTH);
         return card;
     }
 
@@ -198,27 +215,48 @@ public final class HomeScreen extends ScreenPanel {
     }
 
     private void refreshDays() {
-        int previousDay = dayBox.getSelectedItem() instanceof PlanDay selected
-                ? selected.getDayNumber() : 1;
-        dayBox.removeAllItems();
-        if (currentPlan != null) {
-            for (PlanDay day : currentPlan.getDays()) dayBox.addItem(day);
-            for (int i = 0; i < dayBox.getItemCount(); i++) {
-                if (dayBox.getItemAt(i).getDayNumber() == previousDay) dayBox.setSelectedIndex(i);
-            }
-        }
+        if (currentPlan == null || currentPlan.getDays().stream()
+                .noneMatch(day -> day.getDayNumber() == selectedDayNumber)) selectedDayNumber = 1;
+        refreshDayChoices();
         refreshChecklist();
     }
 
+    private void refreshDayChoices() {
+        dayChoices.removeAll();
+        if (currentPlan != null) {
+            for (PlanDay day : currentPlan.getDays()) {
+                int number = day.getDayNumber();
+                JButton choice = number == selectedDayNumber
+                        ? Theme.primaryButton("Day " + number) : Theme.secondaryButton("Day " + number);
+                choice.setToolTipText(day.getTitle());
+                choice.addActionListener(e -> {
+                    selectedDayNumber = number;
+                    refreshDayChoices();
+                    refreshChecklist();
+                    SwingUtilities.invokeLater(() -> exerciseScroll.getVerticalScrollBar().setValue(0));
+                });
+                dayChoices.add(choice);
+            }
+        }
+        dayChoices.revalidate();
+        dayChoices.repaint();
+    }
+
     private void refreshChecklist() {
+        int scrollPosition = exerciseScroll.getVerticalScrollBar().getValue();
         exerciseList.removeAll();
-        PlanDay day = (PlanDay) dayBox.getSelectedItem();
+        PlanDay day = currentPlan == null ? null : currentPlan.getDays().stream()
+                .filter(candidate -> candidate.getDayNumber() == selectedDayNumber)
+                .findFirst().orElse(null);
         if (currentPlan == null || day == null) {
             checklistStatus.setText("Choose a plan to see its exercises.");
+            checklistBar.setValue(0);
+            recordDayButton.setEnabled(false);
             exerciseList.revalidate();
             exerciseList.repaint();
             return;
         }
+        recordDayButton.setEnabled(true);
         Set<String> recorded = sessions.stream()
                 .filter(s -> s.getPlanId().equals(currentPlan.getId())
                         && s.getDayNumber() == day.getDayNumber()
@@ -231,38 +269,45 @@ public final class HomeScreen extends ScreenPanel {
         int index = 0;
         for (Exercise exercise : day.getExercises()) {
             boolean done = completed.contains(exercise.getExerciseId());
-            JPanel row = new JPanel(new BorderLayout(10, 0));
-            row.setBackground(done ? new Color(0xEFF8EF) : (index++ % 2 == 0
-                    ? Color.WHITE : new Color(0xF4F7FA)));
+            boolean saved = recorded.contains(exercise.getExerciseId());
+            JPanel row = new JPanel(new BorderLayout(12, 0));
+            row.setBackground(done ? new Color(0xEFF8EF) : Theme.SURFACE);
             row.setBorder(BorderFactory.createCompoundBorder(
                     BorderFactory.createLineBorder(done ? Theme.ACCENT : Theme.BORDER),
-                    BorderFactory.createEmptyBorder(8, 10, 8, 10)));
+                    BorderFactory.createEmptyBorder(10, 12, 10, 12)));
             row.setAlignmentX(LEFT_ALIGNMENT);
-            row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 58));
-            JToggleButton marker = new JToggleButton(done ? "●" : "○", done);
-            marker.setFont(Theme.font(Font.BOLD, 16));
-            marker.setForeground(done ? Theme.ACCENT : Theme.MUTED);
-            marker.setEnabled(!recorded.contains(exercise.getExerciseId()));
-            marker.setToolTipText(marker.isEnabled() ? "Mark this exercise as completed today"
-                    : "Completed in a saved training session");
+            row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 70));
+            JLabel number = new JLabel(String.format("%02d", ++index));
+            number.setFont(Theme.font(Font.BOLD, 17));
+            number.setForeground(done ? Theme.ACCENT : Theme.MUTED);
+            number.setPreferredSize(new Dimension(34, 30));
+            row.add(number, BorderLayout.WEST);
+            JButton marker = done ? Theme.secondaryButton(saved ? "Recorded ✓" : "Done ✓")
+                    : Theme.secondaryButton("Mark done");
+            marker.setEnabled(!saved);
+            marker.setToolTipText(saved ? "Saved in a training session"
+                    : "Temporary checklist only; use Record to save actual sets and reps");
             marker.addActionListener(e -> {
                 Set<String> checked = manualChecks.computeIfAbsent(checkKey, key -> new HashSet<>());
-                if (marker.isSelected()) checked.add(exercise.getExerciseId());
+                if (!done) checked.add(exercise.getExerciseId());
                 else checked.remove(exercise.getExerciseId());
                 refreshChecklist();
             });
-            row.add(marker, BorderLayout.WEST);
             JLabel detail = new JLabel("<html><b>" + exercise.getName() + "</b><br>"
                     + exercise.getDosage() + "</html>");
             detail.setFont(Theme.font(Font.PLAIN, 12));
             row.add(detail, BorderLayout.CENTER);
+            row.add(marker, BorderLayout.EAST);
             exerciseList.add(row);
-            exerciseList.add(Box.createVerticalStrut(5));
+            exerciseList.add(Box.createVerticalStrut(8));
         }
-        checklistStatus.setText(completed.size() + " / " + day.getExercises().size()
-                + " exercises checked today · Saved sessions are checked automatically.");
+        checklistStatus.setText(day.getTitle() + "   ·   " + completed.size() + " of "
+                + day.getExercises().size() + " exercises done");
+        checklistBar.setValue(day.getExercises().isEmpty() ? 0
+                : completed.size() * 100 / day.getExercises().size());
         exerciseList.revalidate();
         exerciseList.repaint();
+        SwingUtilities.invokeLater(() -> exerciseScroll.getVerticalScrollBar().setValue(scrollPosition));
     }
 
     private void refreshActivityCard() {
