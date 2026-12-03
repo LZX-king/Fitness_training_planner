@@ -239,7 +239,7 @@ public final class HomeScreen extends ScreenPanel {
                     BorderFactory.createEmptyBorder(8, 10, 8, 10)));
             row.setAlignmentX(LEFT_ALIGNMENT);
             row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 58));
-            JToggleButton marker = new JToggleButton(done ? "✓" : "○", done);
+            JToggleButton marker = new JToggleButton(done ? "●" : "○", done);
             marker.setFont(Theme.font(Font.BOLD, 16));
             marker.setForeground(done ? Theme.ACCENT : Theme.MUTED);
             marker.setEnabled(!recorded.contains(exercise.getExerciseId()));

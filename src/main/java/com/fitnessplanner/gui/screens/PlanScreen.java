@@ -75,6 +75,7 @@ public final class PlanScreen extends ScreenPanel {
             new java.util.IdentityHashMap<>();
     private final JLabel previewLabel = new JLabel("Previewing: no plan selected");
     private final JPanel detailList = new JPanel();
+    private JScrollPane detailsScroll;
     private final JTextArea adviceArea = new JTextArea();
     private final JTextArea message = new JTextArea(2, 1);
     private final JPanel searchResultsPanel = new JPanel(new BorderLayout(0, 14));
@@ -96,12 +97,12 @@ public final class PlanScreen extends ScreenPanel {
         addHeader("Choose Plan", "");
 
         searchCard = buildResultsCard();
-        searchCard.setPreferredSize(new Dimension(0, 420));
+        searchCard.setPreferredSize(new Dimension(0, 520));
         sections = new JPanel(new BorderLayout(0, 14));
         sections.setOpaque(false);
         sections.add(searchCard, BorderLayout.NORTH);
         sections.add(buildUsedPlansCard(), BorderLayout.CENTER);
-        sections.setPreferredSize(new Dimension(800, 784));
+        sections.setPreferredSize(new Dimension(800, 884));
         pageScroll = new JScrollPane(sections);
         pageScroll.setBorder(BorderFactory.createEmptyBorder());
         pageScroll.getVerticalScrollBar().setUnitIncrement(18);
@@ -224,7 +225,7 @@ public final class PlanScreen extends ScreenPanel {
         detailList.setLayout(new BoxLayout(detailList, BoxLayout.Y_AXIS));
         detailList.setBackground(Theme.SURFACE);
         previewLabel.setText("Previewing: no plan selected");
-        JScrollPane detailsScroll = new JScrollPane(detailList);
+        detailsScroll = new JScrollPane(detailList);
         detailsScroll.setBorder(BorderFactory.createEmptyBorder());
         detailsScroll.getViewport().setBackground(Theme.SURFACE);
         detailsScroll.getVerticalScrollBar().setUnitIncrement(16);
@@ -544,8 +545,8 @@ public final class PlanScreen extends ScreenPanel {
         saveButton.setVisible(visible);
         searchResultsPanel.setVisible(visible);
         if (searchCard != null && sections != null) {
-            searchCard.setPreferredSize(new Dimension(0, visible ? 810 : 420));
-            sections.setPreferredSize(new Dimension(800, visible ? 1174 : 784));
+            searchCard.setPreferredSize(new Dimension(0, visible ? 900 : 520));
+            sections.setPreferredSize(new Dimension(800, visible ? 1264 : 884));
             sections.revalidate();
             sections.repaint();
         }
@@ -579,6 +580,7 @@ public final class PlanScreen extends ScreenPanel {
         }
         detailList.revalidate();
         detailList.repaint();
+        SwingUtilities.invokeLater(() -> detailsScroll.getVerticalScrollBar().setValue(0));
     }
 
     private void showEmptyDetails() {
