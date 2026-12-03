@@ -39,6 +39,7 @@ public class HomeScreenProgressTest {
         context.getLogService().recordSession(LocalDate.now(), 1, Map.of(1, List.of(12)));
         context.getLogService().recordSession(LocalDate.now(), 1, Map.of(1, List.of(10)));
         AtomicReference<String> label = new AtomicReference<>();
+        AtomicReference<String> weekly = new AtomicReference<>();
 
         SwingUtilities.invokeAndWait(() -> {
             HomeScreen screen = new HomeScreen(context, new ScreenNavigator() {
@@ -46,9 +47,11 @@ public class HomeScreenProgressTest {
             });
             screen.onShow();
             label.set(findChecklistLabel(screen));
+            weekly.set(findWeeklyLabel(screen));
         });
         assertTrue(label.get(), label.get().contains("1 / " + pf01.getDays().get(0).getExercises().size()
                 + " exercises checked today"));
+        assertTrue(weekly.get(), weekly.get().contains("1 / 3 training days for current plan"));
 
         selections.save(SelectedPlan.now(plans.findById("PF02").orElseThrow(), "Tester"));
         SwingUtilities.invokeAndWait(() -> {
@@ -57,8 +60,10 @@ public class HomeScreenProgressTest {
             });
             screen.onShow();
             label.set(findChecklistLabel(screen));
+            weekly.set(findWeeklyLabel(screen));
         });
         assertTrue(label.get(), label.get().startsWith("0 / "));
+        assertTrue(weekly.get(), weekly.get().contains("0 / 3 training days for current plan"));
     }
 
     private static String findChecklistLabel(Container root) {
@@ -68,6 +73,19 @@ public class HomeScreenProgressTest {
             }
             if (component instanceof Container child) {
                 String found = findChecklistLabel(child);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static String findWeeklyLabel(Container root) {
+        for (Component component : root.getComponents()) {
+            if (component instanceof JLabel label && label.getText().startsWith("This week")) {
+                return label.getText();
+            }
+            if (component instanceof Container child) {
+                String found = findWeeklyLabel(child);
                 if (found != null) return found;
             }
         }
