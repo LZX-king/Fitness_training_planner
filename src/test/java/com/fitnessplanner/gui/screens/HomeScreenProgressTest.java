@@ -24,7 +24,7 @@ import static org.junit.Assert.assertTrue;
 
 public class HomeScreenProgressTest {
     @Test
-    public void weeklyProgressCountsDistinctDaysForTheCurrentPlanOnly() throws Exception {
+    public void todayChecklistCountsExercisesForCurrentPlanOnly() throws Exception {
         var directory = Files.createTempDirectory("home-progress-");
         var database = directory.resolve("db");
         var plans = new DerbyPlanRepository(database);
@@ -45,9 +45,10 @@ public class HomeScreenProgressTest {
                 public void showScreen(Screen next) { }
             });
             screen.onShow();
-            label.set(findProgressLabel(screen));
+            label.set(findChecklistLabel(screen));
         });
-        assertTrue(label.get(), label.get().contains("1 / 3 training days for current plan"));
+        assertTrue(label.get(), label.get().contains("1 / " + pf01.getDays().get(0).getExercises().size()
+                + " exercises checked today"));
 
         selections.save(SelectedPlan.now(plans.findById("PF02").orElseThrow(), "Tester"));
         SwingUtilities.invokeAndWait(() -> {
@@ -55,18 +56,18 @@ public class HomeScreenProgressTest {
                 public void showScreen(Screen next) { }
             });
             screen.onShow();
-            label.set(findProgressLabel(screen));
+            label.set(findChecklistLabel(screen));
         });
-        assertTrue(label.get(), label.get().contains("0 / 3 training days for current plan"));
+        assertTrue(label.get(), label.get().startsWith("0 / "));
     }
 
-    private static String findProgressLabel(Container root) {
+    private static String findChecklistLabel(Container root) {
         for (Component component : root.getComponents()) {
-            if (component instanceof JLabel label && label.getText().startsWith("This week")) {
+            if (component instanceof JLabel label && label.getText().contains("exercises checked today")) {
                 return label.getText();
             }
             if (component instanceof Container child) {
-                String found = findProgressLabel(child);
+                String found = findChecklistLabel(child);
                 if (found != null) return found;
             }
         }

@@ -5,6 +5,7 @@ import com.fitnessplanner.gui.ScreenNavigator;
 import com.fitnessplanner.gui.Theme;
 import com.fitnessplanner.model.SelectedPlan;
 import com.fitnessplanner.model.PlanDay;
+import com.fitnessplanner.model.Exercise;
 import com.fitnessplanner.model.TrainingPlan;
 import com.fitnessplanner.model.TrainingSession;
 
@@ -13,8 +14,12 @@ import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
-import javax.swing.JProgressBar;
+import javax.swing.JScrollPane;
+import javax.swing.JComboBox;
+import javax.swing.BorderFactory;
+import javax.swing.JToggleButton;
 import java.awt.BorderLayout;
+import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
@@ -22,11 +27,16 @@ import java.awt.GridLayout;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.Map;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.stream.Collectors;
 
 /**
- * 首页：当前计划与训练量概览，并给出三个快捷入口。
+ * 首页：当前计划、当天动作清单和最近训练记录。
  * <p>
- * 数据全部来自服务层与存档，界面不做计算以外的业务判断。
+ * 已保存的训练记录会自动勾选对应动作；手动勾选仅用于当前运行中的清单。
  */
 public final class HomeScreen extends ScreenPanel {
 
@@ -34,35 +44,37 @@ public final class HomeScreen extends ScreenPanel {
 
     private final AppContext context;
     private final JLabel planName = new JLabel();
-    private final JLabel planMeta = new JLabel();
     private final JLabel planSchedule = new JLabel();
-    private final JLabel nextDayHint = new JLabel();
-    private final JButton recordSuggestedButton = Theme.primaryButton("Record suggested day");
-    private int suggestedDayNumber = 1;
-    private final JLabel totalSessions = new JLabel();
-    private final JLabel totalSessionsCaption = new JLabel("Sessions recorded overall");
-    private final JLabel weeklyProgress = new JLabel();
-    private final JProgressBar weeklyBar = new JProgressBar(0, 100);
     private final JPanel recentList = new JPanel();
+    private final JComboBox<PlanDay> dayBox = new JComboBox<>();
+    private final JPanel exerciseList = new JPanel();
+    private final JLabel checklistStatus = new JLabel();
+    private TrainingPlan currentPlan;
+    private List<TrainingSession> sessions = List.of();
+    private final Map<String, Set<String>> manualChecks = new HashMap<>();
 
     public HomeScreen(AppContext context, ScreenNavigator navigator) {
         super(navigator);
         this.context = context;
 
-        addHeader("Home", "Your current plan and training activity.");
+        addHeader("Home", "");
 
-        JPanel cards = new JPanel(new GridLayout(1, 2, 18, 0));
-        cards.setOpaque(false);
-        cards.setPreferredSize(new Dimension(0, 290));
-        cards.add(buildPlanCard());
-        cards.add(buildActivityCard());
+        JPanel left = new JPanel(new BorderLayout(0, 18));
+        left.setOpaque(false);
+        JPanel planCard = buildPlanCard();
+        planCard.setPreferredSize(new Dimension(0, 270));
+        left.add(planCard, BorderLayout.NORTH);
+        left.add(buildRecentCard(), BorderLayout.CENTER);
 
-        JPanel dashboard = new JPanel(new BorderLayout(0, 18));
+        JPanel dashboard = new JPanel(new GridLayout(1, 2, 18, 0));
         dashboard.setOpaque(false);
-        dashboard.add(cards, BorderLayout.NORTH);
-        dashboard.add(buildRecentCard(), BorderLayout.CENTER);
-        add(dashboard, BorderLayout.CENTER);
-        add(buildQuickActions(), BorderLayout.SOUTH);
+        dashboard.setPreferredSize(new Dimension(0, 740));
+        dashboard.add(left);
+        dashboard.add(buildChecklistCard());
+        JScrollPane scroll = new JScrollPane(dashboard);
+        scroll.setBorder(BorderFactory.createEmptyBorder());
+        scroll.getVerticalScrollBar().setUnitIncrement(18);
+        add(scroll, BorderLayout.CENTER);
     }
 
     @Override
@@ -72,9 +84,9 @@ public final class HomeScreen extends ScreenPanel {
 
     @Override
     public void onShow() {
-        List<TrainingSession> sessions = context.getLogService().history();
-        refreshPlanCard(sessions);
-        refreshActivityCard(sessions);
+        sessions = context.getLogService().history();
+        refreshPlanCard();
+        refreshDays();
         refreshRecentActivity(sessions);
     }
 
@@ -90,24 +102,14 @@ public final class HomeScreen extends ScreenPanel {
         planName.setForeground(Theme.TEXT);
         planName.setAlignmentX(LEFT_ALIGNMENT);
 
-        planMeta.setFont(Theme.font(Font.PLAIN, 12));
-        planMeta.setForeground(Theme.MUTED);
-        planMeta.setAlignmentX(LEFT_ALIGNMENT);
 
         planSchedule.setFont(Theme.font(Font.PLAIN, 13));
         planSchedule.setForeground(Theme.MUTED);
         planSchedule.setAlignmentX(LEFT_ALIGNMENT);
-        nextDayHint.setFont(Theme.font(Font.PLAIN, 13));
-        nextDayHint.setForeground(Theme.TEXT);
-        nextDayHint.setAlignmentX(LEFT_ALIGNMENT);
 
         info.add(planName);
         info.add(Box.createVerticalStrut(6));
-        info.add(planMeta);
-        info.add(Box.createVerticalStrut(14));
         info.add(planSchedule);
-        info.add(Box.createVerticalStrut(12));
-        info.add(nextDayHint);
         card.add(info, BorderLayout.CENTER);
 
         JButton choose = Theme.secondaryButton("View my plans");
@@ -115,56 +117,28 @@ public final class HomeScreen extends ScreenPanel {
 
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
         actions.setOpaque(false);
-        recordSuggestedButton.addActionListener(e -> navigator.showLogDay(suggestedDayNumber));
-        actions.add(recordSuggestedButton);
-        actions.add(Box.createHorizontalStrut(8));
         actions.add(choose);
         card.add(actions, BorderLayout.SOUTH);
         return card;
     }
 
-    private JPanel buildActivityCard() {
+    private JPanel buildChecklistCard() {
         JPanel card = card();
-        card.add(sectionTitle("Training so far"), BorderLayout.NORTH);
-
-        JPanel info = new JPanel();
-        info.setOpaque(false);
-        info.setLayout(new BoxLayout(info, BoxLayout.Y_AXIS));
-
-        totalSessions.setFont(Theme.font(Font.BOLD, 34));
-        totalSessions.setForeground(Theme.ACCENT);
-        totalSessions.setAlignmentX(LEFT_ALIGNMENT);
-
-        totalSessionsCaption.setFont(Theme.font(Font.PLAIN, 12));
-        totalSessionsCaption.setForeground(Theme.MUTED);
-        totalSessionsCaption.setAlignmentX(LEFT_ALIGNMENT);
-
-        weeklyProgress.setFont(Theme.font(Font.PLAIN, 13));
-        weeklyProgress.setForeground(Theme.MUTED);
-        weeklyProgress.setAlignmentX(LEFT_ALIGNMENT);
-
-        weeklyBar.setStringPainted(false);
-        weeklyBar.setForeground(Theme.ACCENT);
-        weeklyBar.setBackground(Theme.BACKGROUND);
-        weeklyBar.setMaximumSize(new Dimension(Integer.MAX_VALUE, 14));
-        weeklyBar.setAlignmentX(LEFT_ALIGNMENT);
-
-        info.add(totalSessions);
-        info.add(Box.createVerticalStrut(4));
-        info.add(totalSessionsCaption);
-        info.add(Box.createVerticalStrut(10));
-        info.add(weeklyProgress);
-        info.add(Box.createVerticalStrut(10));
-        info.add(weeklyBar);
-        card.add(info, BorderLayout.CENTER);
-
-        JButton record = Theme.secondaryButton("Choose another training day");
-        record.addActionListener(e -> navigator.showScreen(Screen.LOG));
-
-        JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
-        actions.setOpaque(false);
-        actions.add(record);
-        card.add(actions, BorderLayout.SOUTH);
+        JPanel heading = new JPanel(new BorderLayout(0, 8));
+        heading.setOpaque(false);
+        heading.add(sectionTitle("Today's training plan"), BorderLayout.NORTH);
+        dayBox.addActionListener(e -> refreshChecklist());
+        heading.add(dayBox, BorderLayout.SOUTH);
+        card.add(heading, BorderLayout.NORTH);
+        exerciseList.setOpaque(false);
+        exerciseList.setLayout(new BoxLayout(exerciseList, BoxLayout.Y_AXIS));
+        JScrollPane listScroll = new JScrollPane(exerciseList);
+        listScroll.setBorder(BorderFactory.createEmptyBorder());
+        listScroll.getVerticalScrollBar().setUnitIncrement(16);
+        card.add(listScroll, BorderLayout.CENTER);
+        checklistStatus.setFont(Theme.font(Font.PLAIN, 12));
+        checklistStatus.setForeground(Theme.MUTED);
+        card.add(checklistStatus, BorderLayout.SOUTH);
         return card;
     }
 
@@ -173,99 +147,95 @@ public final class HomeScreen extends ScreenPanel {
         card.add(sectionTitle("Recent sessions"), BorderLayout.NORTH);
         recentList.setOpaque(false);
         recentList.setLayout(new BoxLayout(recentList, BoxLayout.Y_AXIS));
-        card.add(recentList, BorderLayout.CENTER);
+        JScrollPane scroll = new JScrollPane(recentList);
+        scroll.setBorder(BorderFactory.createEmptyBorder());
+        scroll.getVerticalScrollBar().setUnitIncrement(16);
+        card.add(scroll, BorderLayout.CENTER);
         return card;
     }
 
-    private JPanel buildQuickActions() {
-        JPanel panel = new JPanel(new FlowLayout(FlowLayout.LEFT, 12, 0));
-        panel.setOpaque(false);
-
-        JButton history = Theme.secondaryButton("View history");
-        history.addActionListener(e -> navigator.showScreen(Screen.HISTORY));
-
-        JButton calendar = Theme.secondaryButton("Training calendar");
-        calendar.addActionListener(e -> navigator.showScreen(Screen.CALENDAR));
-
-        JButton tips = Theme.secondaryButton("Diet tips");
-        tips.addActionListener(e -> navigator.showScreen(Screen.TIPS));
-
-        JButton creators = Theme.secondaryButton("Training creators");
-        creators.addActionListener(e -> navigator.showScreen(Screen.RESOURCES));
-
-        panel.add(history);
-        panel.add(calendar);
-        panel.add(tips);
-        panel.add(creators);
-        return panel;
-    }
-
-    private void refreshPlanCard(List<TrainingSession> sessions) {
-        recordSuggestedButton.setEnabled(false);
+    private void refreshPlanCard() {
         Optional<SelectedPlan> selection = context.getSelectionStore().load();
         if (selection.isPresent()) {
             planName.setText(selection.get().getPlanName());
-            planMeta.setText("Active plan · Previous records stay available when you switch.");
-            nextDayHint.setText("Suggested training day unavailable.");
-            planSchedule.setText(context.getPlanRepository().findById(selection.get().getPlanId())
+            currentPlan = context.getPlanRepository().findById(selection.get().getPlanId()).orElse(null);
+            planSchedule.setText(Optional.ofNullable(currentPlan)
                     .map(plan -> plan.getDaysPerWeek() + " days/week  |  "
                             + plan.getMinutes() + " minutes/session  |  " + plan.getSetting())
                     .orElse("Plan details unavailable; choose another plan."));
-            context.getPlanRepository().findById(selection.get().getPlanId()).ifPresent(plan -> {
-                List<PlanDay> days = plan.getDays();
-                if (days.isEmpty()) return;
-                int nextIndex = 0;
-                Optional<TrainingSession> recent = sessions.stream()
-                        .filter(session -> session.getPlanId().equals(plan.getId()))
-                        .findFirst();
-                if (recent.isPresent()) {
-                    for (int i = 0; i < days.size(); i++) {
-                        if (days.get(i).getDayNumber() == recent.get().getDayNumber()) {
-                            nextIndex = (i + 1) % days.size();
-                            break;
-                        }
-                    }
-                }
-                PlanDay next = days.get(nextIndex);
-                suggestedDayNumber = next.getDayNumber();
-                recordSuggestedButton.setEnabled(true);
-                String exercises = next.getExercises().stream().limit(2)
-                        .map(exercise -> exercise.getName())
-                        .collect(java.util.stream.Collectors.joining(", "));
-                nextDayHint.setText("<html><div style='width:320px'><b>Suggested next:</b> "
-                        + next.getTitle() + "<br>" + exercises + "</div></html>");
-            });
         } else {
+            currentPlan = null;
             planName.setText("No plan selected yet");
-            planMeta.setText("Pick a plan to start recording sessions.");
-            planSchedule.setText(" ");
-            nextDayHint.setText("Choose a plan to see your next training day.");
+            planSchedule.setText("Choose a plan to see its training days.");
         }
     }
 
-    private void refreshActivityCard(List<TrainingSession> sessions) {
-        totalSessions.setText(String.valueOf(sessions.size()));
-        Optional<SelectedPlan> selection = context.getSelectionStore().load();
-        if (selection.isEmpty()) {
-            weeklyProgress.setText("Choose a plan to track this week's training days.");
-            weeklyBar.setValue(0);
+    private void refreshDays() {
+        int previousDay = dayBox.getSelectedItem() instanceof PlanDay selected
+                ? selected.getDayNumber() : 1;
+        dayBox.removeAllItems();
+        if (currentPlan != null) {
+            for (PlanDay day : currentPlan.getDays()) dayBox.addItem(day);
+            for (int i = 0; i < dayBox.getItemCount(); i++) {
+                if (dayBox.getItemAt(i).getDayNumber() == previousDay) dayBox.setSelectedIndex(i);
+            }
+        }
+        refreshChecklist();
+    }
+
+    private void refreshChecklist() {
+        exerciseList.removeAll();
+        PlanDay day = (PlanDay) dayBox.getSelectedItem();
+        if (currentPlan == null || day == null) {
+            checklistStatus.setText("Choose a plan to see its exercises.");
+            exerciseList.revalidate();
+            exerciseList.repaint();
             return;
         }
-        Optional<TrainingPlan> plan = context.getPlanRepository().findById(selection.get().getPlanId());
-        if (plan.isEmpty()) {
-            weeklyProgress.setText("Current plan is unavailable; choose another plan.");
-            weeklyBar.setValue(0);
-            return;
+        Set<String> recorded = sessions.stream()
+                .filter(s -> s.getPlanId().equals(currentPlan.getId())
+                        && s.getDayNumber() == day.getDayNumber()
+                        && s.getDate().equals(LocalDate.now()))
+                .flatMap(s -> s.getResults().stream())
+                .map(result -> result.getExerciseId()).collect(Collectors.toCollection(HashSet::new));
+        String checkKey = currentPlan.getId() + ":" + day.getDayNumber() + ":" + LocalDate.now();
+        Set<String> completed = new HashSet<>(recorded);
+        completed.addAll(manualChecks.getOrDefault(checkKey, Set.of()));
+        int index = 0;
+        for (Exercise exercise : day.getExercises()) {
+            boolean done = completed.contains(exercise.getExerciseId());
+            JPanel row = new JPanel(new BorderLayout(10, 0));
+            row.setBackground(done ? new Color(0xEFF8EF) : (index++ % 2 == 0
+                    ? Color.WHITE : new Color(0xF4F7FA)));
+            row.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(done ? Theme.ACCENT : Theme.BORDER),
+                    BorderFactory.createEmptyBorder(8, 10, 8, 10)));
+            row.setAlignmentX(LEFT_ALIGNMENT);
+            row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 58));
+            JToggleButton marker = new JToggleButton(done ? "✓" : "○", done);
+            marker.setFont(Theme.font(Font.BOLD, 16));
+            marker.setForeground(done ? Theme.ACCENT : Theme.MUTED);
+            marker.setEnabled(!recorded.contains(exercise.getExerciseId()));
+            marker.setToolTipText(marker.isEnabled() ? "Mark this exercise as completed today"
+                    : "Completed in a saved training session");
+            marker.addActionListener(e -> {
+                Set<String> checked = manualChecks.computeIfAbsent(checkKey, key -> new HashSet<>());
+                if (marker.isSelected()) checked.add(exercise.getExerciseId());
+                else checked.remove(exercise.getExerciseId());
+                refreshChecklist();
+            });
+            row.add(marker, BorderLayout.WEST);
+            JLabel detail = new JLabel("<html><b>" + exercise.getName() + "</b><br>"
+                    + exercise.getDosage() + "</html>");
+            detail.setFont(Theme.font(Font.PLAIN, 12));
+            row.add(detail, BorderLayout.CENTER);
+            exerciseList.add(row);
+            exerciseList.add(Box.createVerticalStrut(5));
         }
-        Optional<TrainingSession> currentPlanSession = sessions.stream()
-                .filter(session -> session.getPlanId().equals(plan.get().getId()))
-                .findFirst();
-        int completedDays = currentPlanSession.map(session -> context.getFeedbackService()
-                .summarizeWeek(session, sessions, plan.get().getDaysPerWeek(), LocalDate.now())
-                .completedDays()).orElse(0);
-        weeklyProgress.setText("This week (Mon-Sun): " + completedDays + " / "
-                + plan.get().getDaysPerWeek() + " training days for current plan");
-        weeklyBar.setValue(Math.min(100, completedDays * 100 / plan.get().getDaysPerWeek()));
+        checklistStatus.setText(completed.size() + " / " + day.getExercises().size()
+                + " exercises checked today · Saved sessions are checked automatically.");
+        exerciseList.revalidate();
+        exerciseList.repaint();
     }
 
     private void refreshRecentActivity(List<TrainingSession> sessions) {
@@ -274,7 +244,7 @@ public final class HomeScreen extends ScreenPanel {
             recentList.add(body("No sessions yet. Choose a plan and record your first training day."));
             return;
         }
-        for (int i = 0; i < Math.min(3, sessions.size()); i++) {
+        for (int i = 0; i < sessions.size(); i++) {
             TrainingSession session = sessions.get(i);
             String name = context.getPlanRepository().findById(session.getPlanId())
                     .map(TrainingPlan::getName).orElse(session.getPlanId());
