@@ -27,7 +27,6 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSpinner;
 import javax.swing.JOptionPane;
-import javax.swing.JTabbedPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.SpinnerNumberModel;
@@ -74,7 +73,6 @@ public final class PlanScreen extends ScreenPanel {
     private final JLabel searchHint = new JLabel("Search matched plans by name or ID.");
     private final java.util.Map<JComponent, javax.swing.border.Border> inputBorders =
             new java.util.IdentityHashMap<>();
-    private final JLabel previewLabel = new JLabel("Previewing: no plan selected");
     private final JPanel detailList = new JPanel();
     private final CardLayout flowLayout = new CardLayout();
     private final JPanel flowPages = new JPanel(flowLayout);
@@ -82,8 +80,7 @@ public final class PlanScreen extends ScreenPanel {
     private final JLabel detailStatus = new JLabel(" ");
     private JScrollPane detailsScroll;
     private JScrollPane matchScroll;
-    private JTabbedPane detailTabs;
-    private final JTextArea adviceArea = new JTextArea();
+    private JPanel detailsCard;
     private final JTextArea message = new JTextArea(2, 1);
     private final JButton saveButton = Theme.primaryButton("Use previewed plan");
     private JPanel searchCard;
@@ -228,34 +225,15 @@ public final class PlanScreen extends ScreenPanel {
         matchScroll.setPreferredSize(new Dimension(0, 160));
         matchScroll.getVerticalScrollBar().setUnitIncrement(16);
 
-        JPanel detailsCard = new JPanel(new BorderLayout(0, 8));
+        detailsCard = new JPanel(new BorderLayout());
         detailsCard.setOpaque(false);
-        previewLabel.setFont(Theme.font(Font.PLAIN, 12));
-        previewLabel.setForeground(Theme.MUTED);
-        detailsCard.add(previewLabel, BorderLayout.NORTH);
         detailList.setLayout(new BoxLayout(detailList, BoxLayout.Y_AXIS));
         detailList.setBackground(Theme.SURFACE);
-        previewLabel.setText("Previewing: no plan selected");
         detailsScroll = new JScrollPane(detailList);
         detailsScroll.setBorder(BorderFactory.createEmptyBorder());
         detailsScroll.getViewport().setBackground(Theme.SURFACE);
         detailsScroll.getVerticalScrollBar().setUnitIncrement(16);
         detailsCard.add(detailsScroll, BorderLayout.CENTER);
-        adviceArea.setEditable(false);
-        adviceArea.setLineWrap(true);
-        adviceArea.setWrapStyleWord(true);
-        adviceArea.setFont(Theme.font(Font.PLAIN, 14));
-        adviceArea.setForeground(Theme.TEXT);
-        adviceArea.setBackground(Theme.SURFACE);
-        adviceArea.setBorder(BorderFactory.createEmptyBorder(12, 8, 8, 8));
-
-        JScrollPane adviceScroll = new JScrollPane(adviceArea);
-        adviceScroll.setBorder(BorderFactory.createEmptyBorder());
-        adviceScroll.getViewport().setBackground(Theme.SURFACE);
-
-        detailTabs = new JTabbedPane();
-        detailTabs.addTab("Training days", detailsCard);
-        detailTabs.addTab("Personal advice", adviceScroll);
         JPanel content = new JPanel(new BorderLayout(0, 18));
         content.setOpaque(false);
         content.add(buildFormPanel(), BorderLayout.CENTER);
@@ -307,9 +285,8 @@ public final class PlanScreen extends ScreenPanel {
         backRow.setOpaque(false);
         backRow.add(back);
         header.add(backRow, BorderLayout.NORTH);
-        header.add(sectionTitle("Training plan details"), BorderLayout.SOUTH);
         card.add(header, BorderLayout.NORTH);
-        card.add(detailTabs, BorderLayout.CENTER);
+        card.add(detailsCard, BorderLayout.CENTER);
         saveButton.setVisible(true);
         JPanel footer = new JPanel(new BorderLayout(0, 6));
         footer.setOpaque(false);
@@ -521,7 +498,6 @@ public final class PlanScreen extends ScreenPanel {
         lastProfile = profile;
         selectedMatch = null;
         matchCards.removeAll();
-        adviceArea.setText("");
 
         if (matches.isEmpty()) {
             saveButton.setEnabled(false);
@@ -570,7 +546,6 @@ public final class PlanScreen extends ScreenPanel {
         matchCards.revalidate();
         matchCards.repaint();
         saveButton.setEnabled(false);
-        previewLabel.setText("Select a plan above to see its details.");
         showEmptyDetails();
         if (visibleMatches.isEmpty()) {
             showEmptyDetails();
@@ -589,7 +564,6 @@ public final class PlanScreen extends ScreenPanel {
         matchCards.removeAll();
         matchCards.revalidate();
         matchCards.repaint();
-        adviceArea.setText("");
         showEmptyDetails();
         saveButton.setEnabled(false);
         showStage("profile");
@@ -600,16 +574,9 @@ public final class PlanScreen extends ScreenPanel {
     private void renderSelectedPlanDetails() {
         if (selectedMatch == null) {
             showEmptyDetails();
-            previewLabel.setText("Previewing: no plan selected");
-            adviceArea.setText("");
             return;
         }
         TrainingPlan plan = selectedMatch.getPlan();
-        renderAdviceFor(plan);
-        boolean inUse = context.getSelectionStore().load()
-                .map(selection -> selection.getPlanId().equals(plan.getId())).orElse(false);
-        previewLabel.setText("Previewing: " + plan.getId() + " " + plan.getName()
-                + (inUse ? " (currently in use)" : " (not yet in use)"));
         detailList.removeAll();
         addDetailRow(plan.getName(), "Setting: " + plan.getSetting() + "  |  Equipment: "
                 + plan.getEquipment() + "\n" + plan.getSummary(), true);
@@ -683,21 +650,6 @@ public final class PlanScreen extends ScreenPanel {
         row.add(text, BorderLayout.CENTER);
         detailList.add(row);
         detailList.add(Box.createVerticalStrut(8));
-    }
-
-    private void renderAdviceFor(TrainingPlan plan) {
-        if (lastProfile == null) {
-            adviceArea.setText("");
-            return;
-        }
-        List<TrainingPlan> candidates = matches.stream().map(PlanMatch::getPlan).toList();
-        StringBuilder notes = new StringBuilder();
-        for (String note : context.getBodyMetricsAdvisor().advise(lastProfile, plan, candidates)) {
-            if (notes.length() > 0) notes.append("\n\n");
-            notes.append("- ").append(note);
-        }
-        adviceArea.setText(notes.toString());
-        adviceArea.setCaretPosition(0);
     }
 
     private UserProfile profileFromFields() {

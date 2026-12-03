@@ -63,7 +63,7 @@ public class PlanScreenUsedPlansTest {
             assertTrue(matchCards(screen[0]).getComponentCount() > 0);
             ((JButton) matchCards(screen[0]).getComponent(0)).doClick();
             assertTrue(detailPanel(screen[0]).isVisible());
-            assertTrue(hasLabel(screen[0], "Previewing: PF"));
+            assertTrue(hasLabel(screen[0], "Beginner Foundation 30"));
         });
     }
 
