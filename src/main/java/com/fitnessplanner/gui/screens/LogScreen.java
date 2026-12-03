@@ -37,6 +37,9 @@ import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.HashMap;
+import java.util.HashSet;
 
 /**
  * 记录训练：在当前选定的计划里选训练日和日期，逐个动作填写实际完成的组内数量。
@@ -55,6 +58,8 @@ public final class LogScreen extends ScreenPanel {
     private final JPanel entryList = new JPanel();
     private final List<ExerciseInput> entries = new ArrayList<>();
     private final Map<String, List<List<String>>> drafts = new LinkedHashMap<>();
+    private final Map<String, Set<String>> homeChecks = new HashMap<>();
+    private final Map<String, Set<String>> autoFilled = new HashMap<>();
     private String currentDraftKey;
     private final JLabel entrySummary = new JLabel("Fill at least one set to record a session.");
     private final JButton viewSavedButton = Theme.secondaryButton("View saved session");
@@ -100,6 +105,8 @@ public final class LogScreen extends ScreenPanel {
         if (!plan.getId().equals(loadedPlanId)) {
             loadedPlanId = plan.getId();
             reloadDays();
+        } else {
+            reloadTable();
         }
         cards.show(body, "form");
     }
@@ -108,8 +115,35 @@ public final class LogScreen extends ScreenPanel {
         for (int i = 0; i < dayBox.getItemCount(); i++) {
             if (dayBox.getItemAt(i).getDayNumber() == dayNumber) {
                 dayBox.setSelectedIndex(i);
+                reloadTable();
                 return;
             }
+        }
+    }
+
+    /** Apply Home marks as editable defaults, preserving any values the user entered. */
+    public void syncHomeChecklist(String planId, int dayNumber, Set<String> exerciseIds) {
+        String key = planId + ":" + dayNumber;
+        Set<String> previous = homeChecks.getOrDefault(key, Set.of());
+        saveDraft();
+        homeChecks.put(key, Set.copyOf(exerciseIds));
+        if (plan == null || !plan.getId().equals(planId)) return;
+        PlanDay day = plan.getDays().stream().filter(item -> item.getDayNumber() == dayNumber)
+                .findFirst().orElse(null);
+        if (day == null) return;
+        List<List<String>> values = draftRows(key, day);
+        Set<String> generated = autoFilled.computeIfAbsent(key, ignored -> new HashSet<>());
+        for (int i = 0; i < day.getExercises().size(); i++) {
+            Exercise exercise = day.getExercises().get(i);
+            String id = exercise.getExerciseId();
+            if (previous.contains(id) && !exerciseIds.contains(id) && generated.remove(id)
+                    && values.get(i).equals(plannedValues(exercise))) {
+                values.set(i, List.of(""));
+            }
+        }
+        if (key.equals(currentDraftKey)) {
+            currentDraftKey = null;
+            reloadTable();
         }
     }
 
@@ -139,7 +173,7 @@ public final class LogScreen extends ScreenPanel {
         dayBox.addActionListener(e -> reloadTable());
         controls.add(dayBox);
 
-        JTextArea inputHint = new JTextArea("Enter each completed set separately. Leave an exercise blank if you skipped it. Your draft is kept when you switch training days.", 2, 1);
+        JTextArea inputHint = new JTextArea("Actions marked done on Home start with their planned sets and amounts. Edit them to match what you actually did, then save. Blank exercises are skipped; drafts stay when switching training days.", 2, 1);
         inputHint.setEditable(false);
         inputHint.setOpaque(false);
         inputHint.setLineWrap(true);
@@ -256,9 +290,18 @@ public final class LogScreen extends ScreenPanel {
             return;
         }
         currentDraftKey = plan.getId() + ":" + day.getDayNumber();
-        List<List<String>> values = drafts.get(currentDraftKey);
+        List<List<String>> values = draftRows(currentDraftKey, day);
+        Set<String> marked = homeChecks.getOrDefault(currentDraftKey, Set.of());
+        Set<String> generated = autoFilled.computeIfAbsent(currentDraftKey,
+                ignored -> new HashSet<>());
         for (int i = 0; i < day.getExercises().size(); i++) {
-            ExerciseInput input = new ExerciseInput(day.getExercises().get(i), i + 1);
+            Exercise exercise = day.getExercises().get(i);
+            if (marked.contains(exercise.getExerciseId()) && values.get(i).stream()
+                    .allMatch(String::isBlank)) {
+                values.set(i, plannedValues(exercise));
+                generated.add(exercise.getExerciseId());
+            }
+            ExerciseInput input = new ExerciseInput(exercise, i + 1);
             entries.add(input);
             entryList.add(input.panel);
             entryList.add(Box.createVerticalStrut(8));
@@ -269,6 +312,22 @@ public final class LogScreen extends ScreenPanel {
         entryList.revalidate();
         entryList.repaint();
         updateSummary();
+    }
+
+    private List<List<String>> draftRows(String key, PlanDay day) {
+        return drafts.computeIfAbsent(key, ignored -> {
+            List<List<String>> blank = new ArrayList<>();
+            for (int i = 0; i < day.getExercises().size(); i++) blank.add(List.of(""));
+            return blank;
+        });
+    }
+
+    private static List<String> plannedValues(Exercise exercise) {
+        List<String> values = new ArrayList<>();
+        for (int set = 0; set < exercise.getSets(); set++) {
+            values.add(String.valueOf(exercise.getAmount()));
+        }
+        return values;
     }
 
     private void saveDraft() {
@@ -358,6 +417,8 @@ public final class LogScreen extends ScreenPanel {
 
     private void clearActualSets() {
         drafts.remove(currentDraftKey);
+        homeChecks.remove(currentDraftKey);
+        autoFilled.remove(currentDraftKey);
         currentDraftKey = null;
         reloadTable();
     }

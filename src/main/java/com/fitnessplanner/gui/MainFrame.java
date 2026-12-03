@@ -110,6 +110,11 @@ public final class MainFrame extends JFrame implements ScreenNavigator {
         ((LogScreen) screens.get(Screen.LOG)).selectDayNumber(dayNumber);
     }
 
+    @Override
+    public void syncHomeChecklist(String planId, int dayNumber, java.util.Set<String> exerciseIds) {
+        ((LogScreen) screens.get(Screen.LOG)).syncHomeChecklist(planId, dayNumber, exerciseIds);
+    }
+
     private ScreenPanel createScreen(Screen screen) {
         return switch (screen) {
             case HOME -> new HomeScreen(context, this);

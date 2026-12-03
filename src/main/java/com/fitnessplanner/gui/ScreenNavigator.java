@@ -1,6 +1,7 @@
 package com.fitnessplanner.gui;
 
 import com.fitnessplanner.gui.screens.Screen;
+import java.util.Set;
 
 /**
  * 界面之间的跳转入口。
@@ -19,6 +20,10 @@ public interface ScreenNavigator {
     /** Open Record Session with a suggested training day selected. */
     default void showLogDay(int dayNumber) {
         showScreen(Screen.LOG);
+    }
+
+    /** Keep temporary Home checklist marks available as editable Record Session defaults. */
+    default void syncHomeChecklist(String planId, int dayNumber, Set<String> exerciseIds) {
     }
 
     /** 让主窗口重新读取状态栏内容，例如保存新计划之后。 */

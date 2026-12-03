@@ -291,6 +291,7 @@ public final class HomeScreen extends ScreenPanel {
                 Set<String> checked = manualChecks.computeIfAbsent(checkKey, key -> new HashSet<>());
                 if (!done) checked.add(exercise.getExerciseId());
                 else checked.remove(exercise.getExerciseId());
+                navigator.syncHomeChecklist(currentPlan.getId(), day.getDayNumber(), Set.copyOf(checked));
                 refreshChecklist();
             });
             JLabel detail = new JLabel("<html><b>" + exercise.getName() + "</b><br>"

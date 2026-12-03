@@ -23,10 +23,13 @@ import javax.swing.JTable;
 import javax.swing.ListSelectionModel;
 import javax.swing.JOptionPane;
 import javax.swing.table.DefaultTableModel;
+import javax.swing.table.DefaultTableCellRenderer;
 import java.awt.BorderLayout;
+import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.GridLayout;
 import java.time.LocalDate;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -66,6 +69,7 @@ public final class HistoryScreen extends ScreenPanel {
     private final JTable detailTable = new JTable(detailModel);
     private final JLabel detailTitle = new JLabel("Select a session to see its exercises.");
     private final JLabel detailId = new JLabel(" ");
+    private final JLabel resultCount = new JLabel();
     private final JButton correctButton = Theme.secondaryButton("Correct selected");
     private final JComboBox<PlanFilter> planFilter = new JComboBox<>();
     private final JComboBox<String> periodFilter = new JComboBox<>(
@@ -78,9 +82,12 @@ public final class HistoryScreen extends ScreenPanel {
         super(navigator);
         this.context = context;
 
-        addHeader("History", "Every training session saved on this computer.");
-        add(buildSessionCard(), BorderLayout.CENTER);
-        add(buildDetailCard(), BorderLayout.SOUTH);
+        addHeader("History", "Review your sessions and correct an entry when needed.");
+        JPanel sections = new JPanel(new GridLayout(2, 1, 0, 16));
+        sections.setOpaque(false);
+        sections.add(buildSessionCard());
+        sections.add(buildDetailCard());
+        add(sections, BorderLayout.CENTER);
     }
 
     @Override
@@ -95,6 +102,15 @@ public final class HistoryScreen extends ScreenPanel {
 
     private JPanel buildSessionCard() {
         JPanel card = card();
+        JPanel header = new JPanel(new BorderLayout(0, 12));
+        header.setOpaque(false);
+        JPanel titleRow = new JPanel(new BorderLayout());
+        titleRow.setOpaque(false);
+        titleRow.add(sectionTitle("Training sessions"), BorderLayout.WEST);
+        resultCount.setFont(Theme.font(Font.PLAIN, 12));
+        resultCount.setForeground(Theme.MUTED);
+        titleRow.add(resultCount, BorderLayout.EAST);
+        header.add(titleRow, BorderLayout.NORTH);
         JPanel filters = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         filters.setOpaque(false);
         filters.add(body("Plan"));
@@ -103,13 +119,15 @@ public final class HistoryScreen extends ScreenPanel {
         filters.add(body("Period"));
         periodFilter.addActionListener(e -> applyFilters());
         filters.add(periodFilter);
-        card.add(filters, BorderLayout.NORTH);
-        sessionTable.setRowHeight(28);
+        header.add(filters, BorderLayout.SOUTH);
+        card.add(header, BorderLayout.NORTH);
+        sessionTable.setRowHeight(38);
         sessionTable.setFillsViewportHeight(true);
         sessionTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         sessionTable.setShowGrid(false);
         sessionTable.setIntercellSpacing(new Dimension(0, 1));
         sessionTable.getTableHeader().setReorderingAllowed(false);
+        styleTable(sessionTable);
         sessionTable.getColumnModel().getColumn(0).setPreferredWidth(110);
         sessionTable.getColumnModel().getColumn(1).setPreferredWidth(280);
         sessionTable.getColumnModel().getColumn(2).setPreferredWidth(240);
@@ -133,7 +151,6 @@ public final class HistoryScreen extends ScreenPanel {
 
     private JPanel buildDetailCard() {
         JPanel card = card();
-        card.setPreferredSize(new Dimension(0, 240));
 
         JPanel header = new JPanel(new BorderLayout(0, 4));
         header.setOpaque(false);
@@ -141,11 +158,12 @@ public final class HistoryScreen extends ScreenPanel {
         header.add(buildDetailInfo(), BorderLayout.CENTER);
         card.add(header, BorderLayout.NORTH);
 
-        detailTable.setRowHeight(26);
+        detailTable.setRowHeight(34);
         detailTable.setFillsViewportHeight(true);
         detailTable.setShowGrid(false);
         detailTable.setIntercellSpacing(new Dimension(0, 1));
         detailTable.getTableHeader().setReorderingAllowed(false);
+        styleTable(detailTable);
         detailTable.getColumnModel().getColumn(0).setPreferredWidth(320);
         detailTable.getColumnModel().getColumn(1).setPreferredWidth(70);
         detailTable.getColumnModel().getColumn(2).setPreferredWidth(120);
@@ -160,6 +178,27 @@ public final class HistoryScreen extends ScreenPanel {
         actions.add(correctButton);
         card.add(actions, BorderLayout.SOUTH);
         return card;
+    }
+
+    private static void styleTable(JTable table) {
+        table.setSelectionBackground(new Color(0xE7F4E9));
+        table.setSelectionForeground(Theme.TEXT);
+        table.getTableHeader().setFont(Theme.font(Font.BOLD, 12));
+        table.getTableHeader().setBackground(new Color(0xF4F7FA));
+        table.getTableHeader().setForeground(Theme.MUTED);
+        table.getTableHeader().setPreferredSize(new Dimension(0, 36));
+        table.setDefaultRenderer(Object.class, new DefaultTableCellRenderer() {
+            @Override
+            public java.awt.Component getTableCellRendererComponent(JTable source,
+                    Object value, boolean selected, boolean focused, int row, int column) {
+                super.getTableCellRendererComponent(source, value, selected, focused, row, column);
+                setBorder(BorderFactory.createEmptyBorder(0, 10, 0, 10));
+                setBackground(selected ? source.getSelectionBackground()
+                        : row % 2 == 0 ? Theme.SURFACE : new Color(0xF8FAFB));
+                setForeground(Theme.TEXT);
+                return this;
+            }
+        });
     }
 
     private JPanel buildDetailInfo() {
@@ -213,6 +252,7 @@ public final class HistoryScreen extends ScreenPanel {
                         || filter.id().equals(session.getPlanId()))
                 .filter(session -> cutoff == null || !session.getDate().isBefore(cutoff))
                 .toList();
+        resultCount.setText(sessions.size() + " shown · " + allSessions.size() + " total");
         sessionModel.setRowCount(0);
 
         for (TrainingSession session : sessions) {
@@ -270,7 +310,10 @@ public final class HistoryScreen extends ScreenPanel {
 
         detailTitle.setText(session.getDate() + "   |   " + planText
                 + "   |   " + dayTitle(session, plan));
-        detailId.setText(session.getResults().size() + " exercises recorded");
+        int setCount = session.getResults().stream()
+                .mapToInt(result -> result.getSets().size()).sum();
+        detailId.setText(session.getResults().size() + " exercises  ·  " + setCount
+                + " sets  ·  Session ID: " + session.getSessionId());
 
         detailModel.setRowCount(0);
         for (ExerciseResult result : session.getResults()) {
