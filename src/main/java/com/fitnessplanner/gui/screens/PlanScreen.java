@@ -33,6 +33,7 @@ import javax.swing.JTextField;
 import javax.swing.SpinnerNumberModel;
 import javax.swing.SwingUtilities;
 import java.awt.BorderLayout;
+import java.awt.CardLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
@@ -75,13 +76,20 @@ public final class PlanScreen extends ScreenPanel {
             new java.util.IdentityHashMap<>();
     private final JLabel previewLabel = new JLabel("Previewing: no plan selected");
     private final JPanel detailList = new JPanel();
+    private final CardLayout flowLayout = new CardLayout();
+    private final JPanel flowPages = new JPanel(flowLayout);
+    private final JLabel resultsTitle = new JLabel();
+    private final JLabel detailStatus = new JLabel(" ");
     private JScrollPane detailsScroll;
+    private JScrollPane matchScroll;
+    private JTabbedPane detailTabs;
     private final JTextArea adviceArea = new JTextArea();
     private final JTextArea message = new JTextArea(2, 1);
-    private final JPanel searchResultsPanel = new JPanel(new BorderLayout(0, 14));
     private final JButton saveButton = Theme.primaryButton("Use previewed plan");
     private JPanel searchCard;
     private JPanel sections;
+    private JPanel matchStage;
+    private JPanel detailStage;
     private JScrollPane pageScroll;
 
     private List<PlanMatch> matches = List.of();
@@ -106,7 +114,13 @@ public final class PlanScreen extends ScreenPanel {
         pageScroll = new JScrollPane(sections);
         pageScroll.setBorder(BorderFactory.createEmptyBorder());
         pageScroll.getVerticalScrollBar().setUnitIncrement(18);
-        add(pageScroll, BorderLayout.CENTER);
+        flowPages.setOpaque(false);
+        flowPages.add(pageScroll, "profile");
+        matchStage = buildMatchesStage();
+        detailStage = buildDetailStage();
+        flowPages.add(matchStage, "results");
+        flowPages.add(detailStage, "detail");
+        add(flowPages, BorderLayout.CENTER);
     }
 
     @Override
@@ -209,13 +223,10 @@ public final class PlanScreen extends ScreenPanel {
 
         matchCards.setLayout(new BoxLayout(matchCards, BoxLayout.Y_AXIS));
         matchCards.setBackground(Theme.SURFACE);
-        JScrollPane matchScroll = new JScrollPane(matchCards);
+        matchScroll = new JScrollPane(matchCards);
         matchScroll.setBorder(BorderFactory.createEmptyBorder());
         matchScroll.setPreferredSize(new Dimension(0, 160));
         matchScroll.getVerticalScrollBar().setUnitIncrement(16);
-
-        searchResultsPanel.setOpaque(false);
-        searchResultsPanel.add(matchScroll, BorderLayout.NORTH);
 
         JPanel detailsCard = new JPanel(new BorderLayout(0, 8));
         detailsCard.setOpaque(false);
@@ -242,24 +253,18 @@ public final class PlanScreen extends ScreenPanel {
         adviceScroll.setBorder(BorderFactory.createEmptyBorder());
         adviceScroll.getViewport().setBackground(Theme.SURFACE);
 
-        JTabbedPane detailTabs = new JTabbedPane();
+        detailTabs = new JTabbedPane();
         detailTabs.addTab("Training days", detailsCard);
         detailTabs.addTab("Personal advice", adviceScroll);
-        searchResultsPanel.add(detailTabs, BorderLayout.CENTER);
-        searchResultsPanel.setVisible(false);
         JPanel content = new JPanel(new BorderLayout(0, 18));
         content.setOpaque(false);
-        content.add(buildFormPanel(), BorderLayout.NORTH);
-        content.add(searchResultsPanel, BorderLayout.CENTER);
+        content.add(buildFormPanel(), BorderLayout.CENTER);
         card.add(content, BorderLayout.CENTER);
 
         saveButton.setEnabled(false);
         saveButton.setVisible(false);
         saveButton.addActionListener(e -> saveSelection());
 
-        JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
-        actions.setOpaque(false);
-        actions.add(saveButton);
         message.setEditable(false);
         message.setOpaque(false);
         message.setLineWrap(true);
@@ -269,9 +274,60 @@ public final class PlanScreen extends ScreenPanel {
         JPanel footer = new JPanel(new BorderLayout(0, 5));
         footer.setOpaque(false);
         footer.add(message, BorderLayout.NORTH);
-        footer.add(actions, BorderLayout.SOUTH);
         card.add(footer, BorderLayout.SOUTH);
         return card;
+    }
+
+    private JPanel buildMatchesStage() {
+        JPanel card = card();
+        JPanel header = new JPanel(new BorderLayout(0, 12));
+        header.setOpaque(false);
+        JButton back = Theme.secondaryButton("← Edit search");
+        back.addActionListener(e -> showStage("profile"));
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        actions.setOpaque(false);
+        actions.add(back);
+        header.add(actions, BorderLayout.NORTH);
+        resultsTitle.setFont(Theme.font(Font.BOLD, 18));
+        resultsTitle.setForeground(Theme.TEXT);
+        header.add(resultsTitle, BorderLayout.SOUTH);
+        card.add(header, BorderLayout.NORTH);
+        card.add(matchScroll, BorderLayout.CENTER);
+        card.add(body("Select a plan to open its full training details."), BorderLayout.SOUTH);
+        return card;
+    }
+
+    private JPanel buildDetailStage() {
+        JPanel card = card();
+        JPanel header = new JPanel(new BorderLayout(0, 12));
+        header.setOpaque(false);
+        JButton back = Theme.secondaryButton("← Back to plans");
+        back.addActionListener(e -> showStage("results"));
+        JPanel backRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        backRow.setOpaque(false);
+        backRow.add(back);
+        header.add(backRow, BorderLayout.NORTH);
+        header.add(sectionTitle("Training plan details"), BorderLayout.SOUTH);
+        card.add(header, BorderLayout.NORTH);
+        card.add(detailTabs, BorderLayout.CENTER);
+        saveButton.setVisible(true);
+        JPanel footer = new JPanel(new BorderLayout(0, 6));
+        footer.setOpaque(false);
+        detailStatus.setFont(Theme.font(Font.PLAIN, 12));
+        detailStatus.setForeground(Theme.ACCENT);
+        footer.add(detailStatus, BorderLayout.NORTH);
+        JPanel buttonRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        buttonRow.setOpaque(false);
+        buttonRow.add(saveButton);
+        footer.add(buttonRow, BorderLayout.SOUTH);
+        card.add(footer, BorderLayout.SOUTH);
+        return card;
+    }
+
+    private void showStage(String stage) {
+        flowLayout.show(flowPages, stage);
+        flowPages.revalidate();
+        flowPages.repaint();
     }
 
     private JPanel buildUsedPlansCard() {
@@ -422,12 +478,10 @@ public final class PlanScreen extends ScreenPanel {
             return;
         }
 
-        if (matchFor(profile)) {
-            showMessage(visibleMatches.size() + " suitable plans found. Select one to view its details.", true);
-        } else {
-            showMessage(matchStatusText(profile), false);
-        }
-        setResultsVisible(true);
+        boolean found = matchFor(profile);
+        resultsTitle.setText(found ? visibleMatches.size() + " suitable training plans"
+                : matchStatusText(profile));
+        showStage("results");
     }
 
     private void resetBlankProfileFields() {
@@ -507,6 +561,8 @@ public final class PlanScreen extends ScreenPanel {
                 selectedMatch = match;
                 saveButton.setEnabled(true);
                 renderSelectedPlanDetails();
+                detailStatus.setText(" ");
+                showStage("detail");
             });
             matchCards.add(card);
             matchCards.add(Box.createVerticalStrut(7));
@@ -536,20 +592,9 @@ public final class PlanScreen extends ScreenPanel {
         adviceArea.setText("");
         showEmptyDetails();
         saveButton.setEnabled(false);
-        setResultsVisible(false);
+        showStage("profile");
         searchHint.setText("Optional: filter suitable plans by name or ID.");
         searchHint.setForeground(Theme.MUTED);
-    }
-
-    private void setResultsVisible(boolean visible) {
-        saveButton.setVisible(visible);
-        searchResultsPanel.setVisible(visible);
-        if (searchCard != null && sections != null) {
-            searchCard.setPreferredSize(new Dimension(0, visible ? 900 : 520));
-            sections.setPreferredSize(new Dimension(800, visible ? 1264 : 884));
-            sections.revalidate();
-            sections.repaint();
-        }
     }
 
     private void renderSelectedPlanDetails() {
@@ -572,10 +617,7 @@ public final class PlanScreen extends ScreenPanel {
             addDetailRow(day.getTitle(), day.getExercises().size() + " exercises", true);
             int number = 0;
             for (Exercise exercise : day.getExercises()) {
-                addDetailRow(++number + ". " + exercise.getName(),
-                        "Planned: " + exercise.getDosage() + "  |  Equipment: "
-                                + exercise.getEquipment()
-                                + (exercise.getNote().isBlank() ? "" : "\n" + exercise.getNote()), false);
+                addExerciseRow(++number, exercise);
             }
         }
         detailList.revalidate();
@@ -611,6 +653,36 @@ public final class PlanScreen extends ScreenPanel {
         row.add(descriptionArea, BorderLayout.CENTER);
         detailList.add(row);
         detailList.add(Box.createVerticalStrut(7));
+    }
+
+    private void addExerciseRow(int number, Exercise exercise) {
+        JPanel row = new JPanel(new BorderLayout(14, 0));
+        row.setBackground(Theme.SURFACE);
+        row.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(Theme.BORDER),
+                BorderFactory.createEmptyBorder(10, 12, 10, 12)));
+        row.setAlignmentX(LEFT_ALIGNMENT);
+        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 135));
+        row.add(new ExerciseThumbnail(exercise.getSourceId()), BorderLayout.WEST);
+        JPanel text = new JPanel(new BorderLayout(0, 5));
+        text.setOpaque(false);
+        JLabel title = new JLabel(number + ". " + exercise.getName());
+        title.setFont(Theme.font(Font.BOLD, 14));
+        title.setForeground(Theme.TEXT);
+        text.add(title, BorderLayout.NORTH);
+        JTextArea description = new JTextArea("Planned: " + exercise.getDosage()
+                + "\nEquipment: " + exercise.getEquipment()
+                + (exercise.getNote().isBlank() ? "" : "\n" + exercise.getNote()));
+        description.setEditable(false);
+        description.setLineWrap(true);
+        description.setWrapStyleWord(true);
+        description.setFont(Theme.font(Font.PLAIN, 12));
+        description.setForeground(Theme.MUTED);
+        description.setBackground(Theme.SURFACE);
+        text.add(description, BorderLayout.CENTER);
+        row.add(text, BorderLayout.CENTER);
+        detailList.add(row);
+        detailList.add(Box.createVerticalStrut(8));
     }
 
     private void renderAdviceFor(TrainingPlan plan) {
@@ -685,6 +757,7 @@ public final class PlanScreen extends ScreenPanel {
         }
 
         showMessage("Selected " + plan.getLabel() + ". Home and Creators now use it.", true);
+        detailStatus.setText("Selected " + plan.getLabel() + ". Home and Record Session now use it.");
         refreshCurrentPlanLabel();
         refreshUsedPlans();
         renderSelectedPlanDetails();

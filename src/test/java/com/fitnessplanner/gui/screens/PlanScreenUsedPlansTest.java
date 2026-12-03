@@ -59,27 +59,27 @@ public class PlanScreenUsedPlansTest {
             screen[0].onShow();
             assertFalse(resultsPanel(screen[0]).isVisible());
             findButton(screen[0], "Search").doClick();
-            assertTrue("Search did not show results: " + message(screen[0]),
-                    resultsPanel(screen[0]).isVisible());
+            assertTrue(resultsPanel(screen[0]).isVisible());
             assertTrue(matchCards(screen[0]).getComponentCount() > 0);
             ((JButton) matchCards(screen[0]).getComponent(0)).doClick();
+            assertTrue(detailPanel(screen[0]).isVisible());
             assertTrue(hasLabel(screen[0], "Previewing: PF"));
         });
     }
 
     private static JPanel resultsPanel(PlanScreen screen) {
         try {
-            var field = PlanScreen.class.getDeclaredField("searchResultsPanel");
+            var field = PlanScreen.class.getDeclaredField("matchStage");
             field.setAccessible(true);
             return (JPanel) field.get(screen);
         } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
     }
 
-    private static String message(PlanScreen screen) {
+    private static JPanel detailPanel(PlanScreen screen) {
         try {
-            var field = PlanScreen.class.getDeclaredField("message");
+            var field = PlanScreen.class.getDeclaredField("detailStage");
             field.setAccessible(true);
-            return ((javax.swing.JTextArea) field.get(screen)).getText();
+            return (JPanel) field.get(screen);
         } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
     }
 
