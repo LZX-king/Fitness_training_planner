@@ -27,30 +27,21 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSpinner;
 import javax.swing.JOptionPane;
-import javax.swing.JTable;
 import javax.swing.JTabbedPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.SpinnerNumberModel;
 import javax.swing.SwingUtilities;
-import javax.swing.table.DefaultTableModel;
 import java.awt.BorderLayout;
-import java.awt.CardLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
-import java.awt.GridBagConstraints;
-import java.awt.GridBagLayout;
-import java.awt.Insets;
 import java.util.List;
 import java.util.Optional;
 
 /**
- * 选计划：显示已保存的资料 → 计划匹配 → 保存选定。
- * <p>
- * 资料保存后由 ProfileStore 存档，再次进入界面时直接显示摘要并复用匹配结果；
- * 需要改动时点「Edit profile」切回表单，保存成功后回到摘要。
- * 业务规则仍交给 UserProfile、PlanMatcher 与 PlanSelectionStore。
+ * 选计划：填写或修改资料 → 搜索匹配计划 → 查看详情并选用。
+ * 已使用计划在下方独立列出，可评分或切换回来。
  */
 public final class PlanScreen extends ScreenPanel {
 
@@ -58,9 +49,6 @@ public final class PlanScreen extends ScreenPanel {
 
     private final AppContext context;
 
-    private final CardLayout profileCards = new CardLayout();
-    private final JPanel profileViews = new JPanel(profileCards);
-    private final JPanel summaryGrid = new JPanel(new GridBagLayout());
 
     private final JTextField nameField = new JTextField();
     private final JComboBox<Gender> genderBox = new JComboBox<>(Gender.values());
@@ -76,32 +64,28 @@ public final class PlanScreen extends ScreenPanel {
             new SpinnerNumberModel(3, UserProfile.MIN_DAYS_PER_WEEK, UserProfile.MAX_DAYS_PER_WEEK, 1));
     private final JComboBox<SessionDuration> durationBox = new JComboBox<>(SessionDuration.values());
 
-    private final DefaultTableModel matchModel = new DefaultTableModel(
-            new Object[]{"Plan", "Name", "Days", "Minutes", "Exercises"}, 0) {
-        private static final long serialVersionUID = 1L;
-
-        @Override
-        public boolean isCellEditable(int row, int column) {
-            return false;
-        }
-    };
-    private final JTable matchTable = new JTable(matchModel);
+    private final JPanel matchCards = new JPanel();
     private final JPanel usedCards = new JPanel();
     private final JLabel usedMessage = new JLabel();
     private final JLabel usedCurrentLabel = new JLabel();
     private final JLabel currentPlanLabel = new JLabel();
     private final JTextField planSearchField = new JTextField();
     private final JLabel searchHint = new JLabel("Search matched plans by name or ID.");
+    private final java.util.Map<JComponent, javax.swing.border.Border> inputBorders =
+            new java.util.IdentityHashMap<>();
     private final JLabel previewLabel = new JLabel("Previewing: no plan selected");
     private final JPanel detailList = new JPanel();
     private final JTextArea adviceArea = new JTextArea();
     private final JTextArea message = new JTextArea(2, 1);
+    private final JPanel searchResultsPanel = new JPanel(new BorderLayout(0, 14));
     private final JButton saveButton = Theme.primaryButton("Use previewed plan");
-    private final JButton cancelProfileButton = Theme.secondaryButton("Cancel");
+    private JPanel searchCard;
+    private JPanel sections;
     private JScrollPane pageScroll;
 
     private List<PlanMatch> matches = List.of();
     private List<PlanMatch> visibleMatches = List.of();
+    private PlanMatch selectedMatch;
     private List<UsedPlan> usedPlans = List.of();
     private UserProfile lastProfile;
 
@@ -111,16 +95,13 @@ public final class PlanScreen extends ScreenPanel {
 
         addHeader("Choose Plan", "");
 
-        JPanel columns = new JPanel(new BorderLayout(20, 0));
-        columns.setOpaque(false);
-        columns.add(buildProfileCard(), BorderLayout.WEST);
-        columns.add(buildResultsCard(), BorderLayout.CENTER);
-        columns.setPreferredSize(new Dimension(0, 660));
-        JPanel sections = new JPanel(new BorderLayout(0, 14));
+        searchCard = buildResultsCard();
+        searchCard.setPreferredSize(new Dimension(0, 420));
+        sections = new JPanel(new BorderLayout(0, 14));
         sections.setOpaque(false);
-        sections.add(columns, BorderLayout.NORTH);
+        sections.add(searchCard, BorderLayout.NORTH);
         sections.add(buildUsedPlansCard(), BorderLayout.CENTER);
-        sections.setPreferredSize(new Dimension(800, 1024));
+        sections.setPreferredSize(new Dimension(800, 784));
         pageScroll = new JScrollPane(sections);
         pageScroll.setBorder(BorderFactory.createEmptyBorder());
         pageScroll.getVerticalScrollBar().setUnitIncrement(18);
@@ -148,28 +129,18 @@ public final class PlanScreen extends ScreenPanel {
         if (saved.isPresent()) {
             UserProfile profile = saved.get();
             applyProfileToFields(profile);
-            renderSummary(profile);
-            showSummary();
-            cancelProfileButton.setEnabled(true);
-
-            if (matchFor(profile)) {
-                showInfo("Using your saved profile.");
-            } else {
-                showMessage(matchStatusText(profile), false);
-            }
+            clearMatches();
+            showInfo("Saved profile loaded. Check the fields, then Search for matching plans.");
             scrollToTop();
             return;
         }
 
-        cancelProfileButton.setEnabled(false);
-        showForm();
         clearMatches();
+        resetBlankProfileFields();
         if (loadError != null) {
             showMessage(loadError, false);
-        } else if (context.getSelectionStore().load().isPresent()) {
-            showInfo("Your selected plan is still active. Enter your profile once to see matching plans here.");
         } else {
-            showInfo("Fill in your profile to see matching plans.");
+            showInfo("Complete your profile, then Search for matching plans.");
         }
         scrollToTop();
     }
@@ -178,109 +149,33 @@ public final class PlanScreen extends ScreenPanel {
         SwingUtilities.invokeLater(() -> pageScroll.getVerticalScrollBar().setValue(0));
     }
 
-    private JPanel buildProfileCard() {
-        JPanel card = card();
-        card.setPreferredSize(new Dimension(360, 0));
-        card.add(sectionTitle("Your profile summary"), BorderLayout.NORTH);
-
-        profileViews.setOpaque(false);
-        profileViews.add(buildSummaryPanel(), "summary");
-        profileViews.add(buildFormPanel(), "form");
-        card.add(profileViews, BorderLayout.CENTER);
-
-        message.setEditable(false);
-        message.setOpaque(false);
-        message.setLineWrap(true);
-        message.setWrapStyleWord(true);
-        message.setFont(Theme.font(Font.PLAIN, 12));
-        message.setForeground(Theme.MUTED);
-        message.setBorder(BorderFactory.createEmptyBorder(6, 0, 0, 0));
-
-        JPanel footer = new JPanel(new BorderLayout());
-        footer.setOpaque(false);
-        footer.add(message, BorderLayout.NORTH);
-        card.add(footer, BorderLayout.SOUTH);
-        return card;
-    }
-
-    private JPanel buildSummaryPanel() {
-        JPanel summary = new JPanel(new BorderLayout(0, 12));
-        summary.setOpaque(false);
-        summaryGrid.setOpaque(false);
-        summary.add(summaryGrid, BorderLayout.NORTH);
-
-        JButton edit = Theme.secondaryButton("Edit profile");
-        edit.addActionListener(e -> startEditing());
-
-        JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
-        actions.setOpaque(false);
-        actions.add(edit);
-        summary.add(actions, BorderLayout.SOUTH);
-        return summary;
-    }
-
     private JPanel buildFormPanel() {
-        JPanel form = new JPanel(new GridBagLayout());
+        JPanel form = new JPanel(new java.awt.GridLayout(3, 3, 16, 10));
         form.setOpaque(false);
-
-        GridBagConstraints c = new GridBagConstraints();
-        c.insets = new Insets(3, 0, 3, 8);
-        c.anchor = GridBagConstraints.LINE_END;
-
-        int row = 0;
-        addRow(form, c, row++, "Name", nameField);
-        addRow(form, c, row++, "Gender", genderBox);
-        addRow(form, c, row++, "Age", ageSpinner);
-        addRow(form, c, row++, "Height (cm)", heightSpinner);
-        addRow(form, c, row++, "Weight (kg)", weightSpinner);
-        addRow(form, c, row++, "Experience", levelBox);
-        addRow(form, c, row++, "Goal", goalBox);
-        addRow(form, c, row++, "Days per week", daysSpinner);
-        addRow(form, c, row++, "Session length", durationBox);
-
-        JButton find = Theme.primaryButton("Find matching plans");
-        find.addActionListener(e -> findMatches());
-
-        cancelProfileButton.setEnabled(false);
-        cancelProfileButton.addActionListener(e -> cancelEditing());
-
-        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 8));
-        buttons.setOpaque(false);
-        buttons.add(find);
-        buttons.add(cancelProfileButton);
-
-        c.gridx = 0;
-        c.gridy = row;
-        c.gridwidth = 2;
-        c.weightx = 1;
-        c.fill = GridBagConstraints.HORIZONTAL;
-        c.anchor = GridBagConstraints.LINE_START;
-        form.add(buttons, c);
-
-        JPanel wrapper = new JPanel(new BorderLayout());
+        addInput(form, "Name", nameField);
+        addInput(form, "Gender", genderBox);
+        addInput(form, "Age", ageSpinner);
+        addInput(form, "Height (cm)", heightSpinner);
+        addInput(form, "Weight (kg)", weightSpinner);
+        addInput(form, "Experience", levelBox);
+        addInput(form, "Goal", goalBox);
+        addInput(form, "Days per week", daysSpinner);
+        addInput(form, "Session length", durationBox);
+        JPanel wrapper = new JPanel(new BorderLayout(0, 8));
         wrapper.setOpaque(false);
-        wrapper.add(form, BorderLayout.NORTH);
+        wrapper.add(sectionTitle("Your training profile"), BorderLayout.NORTH);
+        wrapper.add(form, BorderLayout.CENTER);
         return wrapper;
     }
 
-    private void addRow(JPanel form, GridBagConstraints c, int row, String labelText,
-                        JComponent field) {
-        JLabel label = body(labelText);
-        label.setForeground(Theme.TEXT);
-        label.setFont(Theme.font(Font.PLAIN, 13));
-
-        c.gridx = 0;
-        c.gridy = row;
-        c.gridwidth = 1;
-        c.weightx = 0;
-        c.fill = GridBagConstraints.NONE;
-        form.add(label, c);
-
-        c.gridx = 1;
-        c.weightx = 1;
-        c.fill = GridBagConstraints.HORIZONTAL;
-        field.setPreferredSize(new Dimension(190, 28));
-        form.add(field, c);
+    private void addInput(JPanel form, String labelText, JComponent field) {
+        JPanel cell = new JPanel(new BorderLayout(0, 4));
+        cell.setOpaque(false);
+        cell.add(body(labelText), BorderLayout.NORTH);
+        inputBorders.put(field, field.getBorder());
+        field.setPreferredSize(new Dimension(120, 28));
+        cell.add(field, BorderLayout.CENTER);
+        form.add(cell);
     }
 
     private JPanel buildResultsCard() {
@@ -292,11 +187,11 @@ public final class PlanScreen extends ScreenPanel {
         currentPlanLabel.setForeground(Theme.MUTED);
         JPanel search = new JPanel(new BorderLayout(8, 7));
         search.setOpaque(false);
-        planSearchField.setToolTipText("Search matched plans by name or plan ID");
-        planSearchField.addActionListener(e -> filterVisibleMatches());
+        planSearchField.setToolTipText("Optional plan name or ID; your profile determines which plans match");
+        planSearchField.addActionListener(e -> findMatches());
         search.add(planSearchField, BorderLayout.CENTER);
         JButton searchButton = Theme.primaryButton("Search");
-        searchButton.addActionListener(e -> filterVisibleMatches());
+        searchButton.addActionListener(e -> findMatches());
         search.add(searchButton, BorderLayout.EAST);
         JPanel headingDetails = new JPanel(new BorderLayout(0, 8));
         headingDetails.setOpaque(false);
@@ -308,31 +203,18 @@ public final class PlanScreen extends ScreenPanel {
         searchGroup.setOpaque(false);
         searchGroup.add(headingDetails, BorderLayout.NORTH);
         searchGroup.add(searchHint, BorderLayout.SOUTH);
-        heading.add(searchGroup, BorderLayout.SOUTH);
+        heading.add(searchGroup, BorderLayout.CENTER);
         card.add(heading, BorderLayout.NORTH);
 
-        matchTable.setRowHeight(28);
-        matchTable.setFillsViewportHeight(true);
-        matchTable.setShowGrid(false);
-        matchTable.setIntercellSpacing(new Dimension(0, 1));
-        matchTable.getTableHeader().setReorderingAllowed(false);
-        matchTable.getColumnModel().getColumn(0).setPreferredWidth(70);
-        matchTable.getColumnModel().getColumn(1).setPreferredWidth(240);
-        matchTable.getColumnModel().getColumn(2).setPreferredWidth(60);
-        matchTable.getColumnModel().getColumn(3).setPreferredWidth(75);
-        matchTable.getColumnModel().getColumn(4).setPreferredWidth(80);
-        matchTable.getSelectionModel().addListSelectionListener(e -> {
-            if (!e.getValueIsAdjusting()) renderSelectedPlanDetails();
-        });
+        matchCards.setLayout(new BoxLayout(matchCards, BoxLayout.Y_AXIS));
+        matchCards.setBackground(Theme.SURFACE);
+        JScrollPane matchScroll = new JScrollPane(matchCards);
+        matchScroll.setBorder(BorderFactory.createEmptyBorder());
+        matchScroll.setPreferredSize(new Dimension(0, 160));
+        matchScroll.getVerticalScrollBar().setUnitIncrement(16);
 
-        JScrollPane tableScroll = new JScrollPane(matchTable);
-        tableScroll.setBorder(BorderFactory.createEmptyBorder());
-        tableScroll.setPreferredSize(new Dimension(0, 130));
-        tableScroll.getViewport().setBackground(Theme.SURFACE);
-
-        JPanel results = new JPanel(new BorderLayout(0, 14));
-        results.setOpaque(false);
-        results.add(tableScroll, BorderLayout.NORTH);
+        searchResultsPanel.setOpaque(false);
+        searchResultsPanel.add(matchScroll, BorderLayout.NORTH);
 
         JPanel detailsCard = new JPanel(new BorderLayout(0, 8));
         detailsCard.setOpaque(false);
@@ -362,16 +244,32 @@ public final class PlanScreen extends ScreenPanel {
         JTabbedPane detailTabs = new JTabbedPane();
         detailTabs.addTab("Training days", detailsCard);
         detailTabs.addTab("Personal advice", adviceScroll);
-        results.add(detailTabs, BorderLayout.CENTER);
-        card.add(results, BorderLayout.CENTER);
+        searchResultsPanel.add(detailTabs, BorderLayout.CENTER);
+        searchResultsPanel.setVisible(false);
+        JPanel content = new JPanel(new BorderLayout(0, 18));
+        content.setOpaque(false);
+        content.add(buildFormPanel(), BorderLayout.NORTH);
+        content.add(searchResultsPanel, BorderLayout.CENTER);
+        card.add(content, BorderLayout.CENTER);
 
         saveButton.setEnabled(false);
+        saveButton.setVisible(false);
         saveButton.addActionListener(e -> saveSelection());
 
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
         actions.setOpaque(false);
         actions.add(saveButton);
-        card.add(actions, BorderLayout.SOUTH);
+        message.setEditable(false);
+        message.setOpaque(false);
+        message.setLineWrap(true);
+        message.setWrapStyleWord(true);
+        message.setFont(Theme.font(Font.PLAIN, 12));
+        message.setForeground(Theme.MUTED);
+        JPanel footer = new JPanel(new BorderLayout(0, 5));
+        footer.setOpaque(false);
+        footer.add(message, BorderLayout.NORTH);
+        footer.add(actions, BorderLayout.SOUTH);
+        card.add(footer, BorderLayout.SOUTH);
         return card;
     }
 
@@ -501,46 +399,17 @@ public final class PlanScreen extends ScreenPanel {
         }
     }
 
-    private void renderSummary(UserProfile profile) {
-        summaryGrid.removeAll();
-
-        int row = 0;
-        addSummaryRow(row++, "Name", profile.getName());
-        addSummaryRow(row++, "Experience", profile.getExperienceLevel().getLabel());
-        addSummaryRow(row++, "Goal", profile.getGoal().getLabel());
-        addSummaryRow(row++, "Days per week", String.valueOf(profile.getDaysPerWeek()));
-        addSummaryRow(row, "Session length", profile.getSessionDuration().getLabel());
-
-        summaryGrid.revalidate();
-        summaryGrid.repaint();
-    }
-
-    private void addSummaryRow(int row, String labelText, String valueText) {
-        GridBagConstraints c = new GridBagConstraints();
-        c.gridy = row;
-        c.insets = new Insets(4, 0, 4, 10);
-
-        JLabel label = body(labelText);
-        c.gridx = 0;
-        c.anchor = GridBagConstraints.LINE_END;
-        c.weightx = 0;
-        summaryGrid.add(label, c);
-
-        JLabel value = new JLabel(valueText);
-        value.setFont(Theme.font(Font.BOLD, 13));
-        value.setForeground(Theme.TEXT);
-        c.gridx = 1;
-        c.anchor = GridBagConstraints.LINE_START;
-        c.weightx = 1;
-        c.fill = GridBagConstraints.HORIZONTAL;
-        summaryGrid.add(value, c);
-    }
-
     private void findMatches() {
+        if (!validateProfileInputs()) {
+            clearMatches();
+            showMessage("Complete the highlighted profile fields before searching.", false);
+            return;
+        }
         UserProfile profile;
         try {
             profile = profileFromFields();
         } catch (RuntimeException e) {
+            clearMatches();
             showMessage(e.getMessage(), false);
             return;
         }
@@ -552,23 +421,51 @@ public final class PlanScreen extends ScreenPanel {
             return;
         }
 
-        applyProfileToFields(profile);
-        renderSummary(profile);
-        showSummary();
-        cancelProfileButton.setEnabled(true);
-
         if (matchFor(profile)) {
-            showMessage(matches.size() + " plans matched, best fit first.", true);
+            showMessage(visibleMatches.size() + " suitable plans found. Select one to view its details.", true);
         } else {
             showMessage(matchStatusText(profile), false);
         }
+        setResultsVisible(true);
+    }
+
+    private void resetBlankProfileFields() {
+        nameField.setText("");
+        for (JComboBox<?> box : List.of(genderBox, levelBox, goalBox, durationBox))
+            box.setSelectedIndex(-1);
+        for (JSpinner spinner : List.of(ageSpinner, heightSpinner, weightSpinner, daysSpinner))
+            ((JSpinner.DefaultEditor) spinner.getEditor()).getTextField().setText("");
+    }
+
+    private boolean validateProfileInputs() {
+        boolean valid = true;
+        valid &= markRequired(nameField, !nameField.getText().trim().isEmpty());
+        for (JComboBox<?> box : List.of(genderBox, levelBox, goalBox, durationBox))
+            valid &= markRequired(box, box.getSelectedItem() != null);
+        for (JSpinner spinner : List.of(ageSpinner, heightSpinner, weightSpinner, daysSpinner)) {
+            String value = ((JSpinner.DefaultEditor) spinner.getEditor()).getTextField().getText().trim();
+            boolean filled = !value.isEmpty();
+            if (filled) {
+                try { spinner.commitEdit(); }
+                catch (java.text.ParseException e) { filled = false; }
+            }
+            valid &= markRequired(spinner, filled);
+        }
+        return valid;
+    }
+
+    private boolean markRequired(JComponent field, boolean valid) {
+        field.setBorder(valid ? inputBorders.get(field)
+                : BorderFactory.createLineBorder(Theme.DANGER, 2));
+        return valid;
     }
 
     /** 用给定资料重新计算匹配结果；返回是否有候选。 */
     private boolean matchFor(UserProfile profile) {
         matches = context.getPlanMatcher().match(profile);
         lastProfile = profile;
-        matchModel.setRowCount(0);
+        selectedMatch = null;
+        matchCards.removeAll();
         adviceArea.setText("");
 
         if (matches.isEmpty()) {
@@ -594,17 +491,31 @@ public final class PlanScreen extends ScreenPanel {
         visibleMatches = matches.stream().filter(match -> query.isEmpty()
                 || match.getPlan().getName().toLowerCase(java.util.Locale.ROOT).contains(query)
                 || match.getPlan().getId().toLowerCase(java.util.Locale.ROOT).contains(query)).toList();
-        matchModel.setRowCount(0);
+        selectedMatch = null;
+        matchCards.removeAll();
         for (PlanMatch match : visibleMatches) {
             TrainingPlan plan = match.getPlan();
-            matchModel.addRow(new Object[]{
-                    plan.getId(), plan.getName(), plan.getDaysPerWeek(),
-                    plan.getMinutes(), plan.getExerciseCount()
+            JButton card = Theme.secondaryButton(plan.getId() + "  " + plan.getName()
+                    + "   ·   " + plan.getDaysPerWeek() + " days/week"
+                    + "   ·   " + plan.getMinutes() + " min"
+                    + "   ·   " + plan.getExerciseCount() + " exercises  →");
+            card.setHorizontalAlignment(javax.swing.SwingConstants.LEFT);
+            card.setAlignmentX(LEFT_ALIGNMENT);
+            card.setMaximumSize(new Dimension(Integer.MAX_VALUE, 46));
+            card.addActionListener(e -> {
+                selectedMatch = match;
+                saveButton.setEnabled(true);
+                renderSelectedPlanDetails();
             });
+            matchCards.add(card);
+            matchCards.add(Box.createVerticalStrut(7));
         }
-        saveButton.setEnabled(!visibleMatches.isEmpty());
-        if (!visibleMatches.isEmpty()) matchTable.setRowSelectionInterval(0, 0);
-        else {
+        matchCards.revalidate();
+        matchCards.repaint();
+        saveButton.setEnabled(false);
+        previewLabel.setText("Select a plan above to see its details.");
+        showEmptyDetails();
+        if (visibleMatches.isEmpty()) {
             showEmptyDetails();
             if (lastProfile != null && !matches.isEmpty()) {
                 searchHint.setText("No matched plan has that name or ID. Try another search.");
@@ -617,23 +528,37 @@ public final class PlanScreen extends ScreenPanel {
         matches = List.of();
         visibleMatches = List.of();
         lastProfile = null;
-        matchModel.setRowCount(0);
+        selectedMatch = null;
+        matchCards.removeAll();
+        matchCards.revalidate();
+        matchCards.repaint();
         adviceArea.setText("");
         showEmptyDetails();
         saveButton.setEnabled(false);
-        searchHint.setText("Enter and save your profile first to find plans.");
-        searchHint.setForeground(Theme.DANGER);
+        setResultsVisible(false);
+        searchHint.setText("Optional: filter suitable plans by name or ID.");
+        searchHint.setForeground(Theme.MUTED);
+    }
+
+    private void setResultsVisible(boolean visible) {
+        saveButton.setVisible(visible);
+        searchResultsPanel.setVisible(visible);
+        if (searchCard != null && sections != null) {
+            searchCard.setPreferredSize(new Dimension(0, visible ? 810 : 420));
+            sections.setPreferredSize(new Dimension(800, visible ? 1174 : 784));
+            sections.revalidate();
+            sections.repaint();
+        }
     }
 
     private void renderSelectedPlanDetails() {
-        int row = matchTable.getSelectedRow();
-        if (row < 0 || row >= visibleMatches.size()) {
+        if (selectedMatch == null) {
             showEmptyDetails();
             previewLabel.setText("Previewing: no plan selected");
             adviceArea.setText("");
             return;
         }
-        TrainingPlan plan = visibleMatches.get(row).getPlan();
+        TrainingPlan plan = selectedMatch.getPlan();
         renderAdviceFor(plan);
         boolean inUse = context.getSelectionStore().load()
                 .map(selection -> selection.getPlanId().equals(plan.getId())).orElse(false);
@@ -718,57 +643,38 @@ public final class PlanScreen extends ScreenPanel {
         nameField.setText(profile.getName());
         genderBox.setSelectedItem(profile.getGender());
         ageSpinner.setValue(profile.getAge());
+        ((JSpinner.DefaultEditor) ageSpinner.getEditor()).getTextField().setValue(profile.getAge());
         heightSpinner.setValue(profile.getHeightCm());
+        ((JSpinner.DefaultEditor) heightSpinner.getEditor()).getTextField().setValue(profile.getHeightCm());
         weightSpinner.setValue(profile.getWeightKg());
+        ((JSpinner.DefaultEditor) weightSpinner.getEditor()).getTextField().setValue(profile.getWeightKg());
         levelBox.setSelectedItem(profile.getExperienceLevel());
         goalBox.setSelectedItem(profile.getGoal());
         daysSpinner.setValue(profile.getDaysPerWeek());
+        ((JSpinner.DefaultEditor) daysSpinner.getEditor()).getTextField().setValue(profile.getDaysPerWeek());
         durationBox.setSelectedItem(profile.getSessionDuration());
     }
 
-    private void startEditing() {
-        showForm();
-        saveButton.setEnabled(false);
-        showInfo("Change any field, then find matching plans again.");
-    }
-
-    private void cancelEditing() {
-        Optional<UserProfile> saved;
-        try {
-            saved = context.getProfileStore().load();
-        } catch (PlanDataException e) {
-            showMessage("Could not read your saved profile: " + e.getMessage(), false);
-            return;
-        }
-
-        if (saved.isEmpty()) {
-            showMessage("No saved profile yet. Find matching plans to save one.", false);
-            return;
-        }
-
-        applyProfileToFields(saved.get());
-        renderSummary(saved.get());
-        showSummary();
-        saveButton.setEnabled(!visibleMatches.isEmpty());
-        showInfo("Changes discarded.");
-    }
-
-    private void showForm() {
-        profileCards.show(profileViews, "form");
-    }
-
-    private void showSummary() {
-        profileCards.show(profileViews, "summary");
-    }
-
     private void saveSelection() {
-        int row = matchTable.getSelectedRow();
-        if (row < 0 || row >= visibleMatches.size() || lastProfile == null) {
+        if (selectedMatch == null || lastProfile == null) {
             showMessage("Select a plan in the list first.", false);
             return;
         }
+        boolean profileUnchanged = false;
+        if (validateProfileInputs()) {
+            try {
+                profileUnchanged = profileFromFields().toSummary().equals(lastProfile.toSummary());
+            } catch (RuntimeException ignored) {
+                // Invalid edits are handled by the Search flow below.
+            }
+        }
+        if (!profileUnchanged) {
+            clearMatches();
+            showMessage("Profile changed. Search again before using a plan.", false);
+            return;
+        }
 
-        TrainingPlan plan = visibleMatches.get(row).getPlan();
+        TrainingPlan plan = selectedMatch.getPlan();
         try {
             context.getSelectionStore().save(SelectedPlan.now(plan, lastProfile.getName()));
         } catch (PlanDataException e) {
