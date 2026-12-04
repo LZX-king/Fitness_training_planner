@@ -195,7 +195,7 @@ public final class PlanScreen extends ScreenPanel {
         JPanel heading = new JPanel(new BorderLayout(0, 8));
         heading.setOpaque(false);
         heading.add(sectionTitle("Find a new plan"), BorderLayout.NORTH);
-        currentPlanLabel.setFont(Theme.font(Font.PLAIN, 12));
+        currentPlanLabel.setFont(Theme.small());
         currentPlanLabel.setForeground(Theme.MUTED);
         JPanel search = new JPanel(new BorderLayout(8, 7));
         search.setOpaque(false);
@@ -209,7 +209,7 @@ public final class PlanScreen extends ScreenPanel {
         headingDetails.setOpaque(false);
         headingDetails.add(currentPlanLabel, BorderLayout.NORTH);
         headingDetails.add(search, BorderLayout.SOUTH);
-        searchHint.setFont(Theme.font(Font.PLAIN, 12));
+        searchHint.setFont(Theme.small());
         searchHint.setForeground(Theme.MUTED);
         JPanel searchGroup = new JPanel(new BorderLayout(0, 5));
         searchGroup.setOpaque(false);
@@ -247,7 +247,7 @@ public final class PlanScreen extends ScreenPanel {
         message.setOpaque(false);
         message.setLineWrap(true);
         message.setWrapStyleWord(true);
-        message.setFont(Theme.font(Font.PLAIN, 12));
+        message.setFont(Theme.small());
         message.setForeground(Theme.MUTED);
         JPanel footer = new JPanel(new BorderLayout(0, 5));
         footer.setOpaque(false);
@@ -290,7 +290,7 @@ public final class PlanScreen extends ScreenPanel {
         saveButton.setVisible(true);
         JPanel footer = new JPanel(new BorderLayout(0, 6));
         footer.setOpaque(false);
-        detailStatus.setFont(Theme.font(Font.PLAIN, 12));
+        detailStatus.setFont(Theme.small());
         detailStatus.setForeground(Theme.ACCENT);
         footer.add(detailStatus, BorderLayout.NORTH);
         JPanel buttonRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
@@ -324,7 +324,7 @@ public final class PlanScreen extends ScreenPanel {
         scroll.getViewport().setBackground(Theme.SURFACE);
         scroll.getVerticalScrollBar().setUnitIncrement(18);
         card.add(scroll, BorderLayout.CENTER);
-        usedMessage.setFont(Theme.font(Font.PLAIN, 12));
+        usedMessage.setFont(Theme.small());
         usedMessage.setForeground(Theme.MUTED);
         card.add(usedMessage, BorderLayout.SOUTH);
         return card;
@@ -614,7 +614,7 @@ public final class PlanScreen extends ScreenPanel {
         descriptionArea.setEditable(false);
         descriptionArea.setLineWrap(true);
         descriptionArea.setWrapStyleWord(true);
-        descriptionArea.setFont(Theme.font(Font.PLAIN, 12));
+        descriptionArea.setFont(Theme.small());
         descriptionArea.setBackground(row.getBackground());
         descriptionArea.setForeground(Theme.MUTED);
         row.add(descriptionArea, BorderLayout.CENTER);
@@ -643,7 +643,7 @@ public final class PlanScreen extends ScreenPanel {
         description.setEditable(false);
         description.setLineWrap(true);
         description.setWrapStyleWord(true);
-        description.setFont(Theme.font(Font.PLAIN, 12));
+        description.setFont(Theme.small());
         description.setForeground(Theme.MUTED);
         description.setBackground(Theme.SURFACE);
         text.add(description, BorderLayout.CENTER);

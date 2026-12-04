@@ -74,7 +74,7 @@ public final class ResourcesScreen extends ScreenPanel {
         recommendationList.setLayout(new BoxLayout(recommendationList, BoxLayout.Y_AXIS));
         recommendationList.setOpaque(false);
         recommendationList.setAlignmentX(LEFT_ALIGNMENT);
-        status.setFont(Theme.font(Font.PLAIN, 12));
+        status.setFont(Theme.small());
         status.setForeground(Theme.MUTED);
         status.setAlignmentX(LEFT_ALIGNMENT);
         JPanel stack = new JPanel();
@@ -162,11 +162,11 @@ public final class ResourcesScreen extends ScreenPanel {
             reason.setOpaque(false);
             reason.setLineWrap(true);
             reason.setWrapStyleWord(true);
-            reason.setFont(Theme.font(Font.PLAIN, 13));
+            reason.setFont(Theme.body());
             reason.setForeground(Theme.TEXT);
             text.add(reason, BorderLayout.CENTER);
             JLabel kind = new JLabel("YouTube channel · Suitable for " + level.getLabel());
-            kind.setFont(Theme.font(Font.PLAIN, 12));
+            kind.setFont(Theme.small());
             kind.setForeground(Theme.MUTED);
             text.add(kind, BorderLayout.SOUTH);
             item.add(text, BorderLayout.CENTER);

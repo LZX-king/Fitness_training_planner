@@ -22,6 +22,7 @@ import javax.swing.JPanel;
 import javax.swing.JToggleButton;
 import javax.swing.SwingConstants;
 import javax.swing.border.EmptyBorder;
+import java.awt.BasicStroke;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.Color;
@@ -30,7 +31,9 @@ import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.Image;
 import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
 import java.util.EnumMap;
 import java.util.Map;
 
@@ -50,6 +53,7 @@ public final class MainFrame extends JFrame implements ScreenNavigator {
     private final Map<Screen, ScreenPanel> screens = new EnumMap<>(Screen.class);
     private final Map<Screen, JToggleButton> navButtons = new EnumMap<>(Screen.class);
     private final JLabel statusLabel = new JLabel(" ");
+    private final JLabel hintLabel = new JLabel();
     private final CelebrationOverlay celebration = new CelebrationOverlay();
     private Screen currentScreen = Screen.HOME;
 
@@ -61,6 +65,7 @@ public final class MainFrame extends JFrame implements ScreenNavigator {
         setMinimumSize(new Dimension(1040, 700));
         setSize(1120, 760);
         setLocationRelativeTo(null);
+        setIconImage(createAppIcon());
         setLayout(new BorderLayout());
 
         content.setBackground(Theme.BACKGROUND);
@@ -98,6 +103,7 @@ public final class MainFrame extends JFrame implements ScreenNavigator {
     @Override
     public void refreshStatus() {
         statusLabel.setText(currentScreen.getTitle() + "   |   " + currentPlanSummary());
+        hintLabel.setText(hintFor(currentScreen));
     }
 
     @Override
@@ -141,6 +147,36 @@ public final class MainFrame extends JFrame implements ScreenNavigator {
                 .orElse("No plan selected");
     }
 
+    private static String hintFor(Screen screen) {
+        return switch (screen) {
+            case HOME -> "Pick a training day, then tap Record to log it.";
+            case PLAN -> "Fill in your profile, then search for a matching plan.";
+            case LOG -> "Enter sets and reps, then Save to record the session.";
+            case HISTORY -> "Select a row to review or correct a session.";
+            case CALENDAR -> "Hover a day to preview it; click to keep it selected.";
+            case TIPS -> "Pick a goal to see diet tips.";
+            case RESOURCES -> "Open a creator's channel to learn more.";
+        };
+    }
+
+    private static Image createAppIcon() {
+        int size = 32;
+        BufferedImage image = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = image.createGraphics();
+        try {
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g.setColor(Theme.ACCENT);
+            g.fillRoundRect(0, 0, size, size, 7, 7);
+            g.setColor(Color.WHITE);
+            g.fillRoundRect(4, 14, 24, 4, 2, 2);
+            g.fillRoundRect(6, 6, 6, 20, 2, 2);
+            g.fillRoundRect(20, 6, 6, 20, 2, 2);
+        } finally {
+            g.dispose();
+        }
+        return image;
+    }
+
     private JPanel createSidebar() {
         JPanel sidebar = new JPanel(new BorderLayout());
         sidebar.setBackground(Theme.SIDEBAR);
@@ -157,7 +193,7 @@ public final class MainFrame extends JFrame implements ScreenNavigator {
         appName.setAlignmentX(LEFT_ALIGNMENT);
 
         JLabel group = new JLabel("COMP603 - Group 7");
-        group.setFont(Theme.font(Font.PLAIN, 12));
+        group.setFont(Theme.small());
         group.setForeground(Theme.SIDEBAR_TEXT);
         group.setAlignmentX(LEFT_ALIGNMENT);
 
@@ -212,7 +248,7 @@ public final class MainFrame extends JFrame implements ScreenNavigator {
         version.setForeground(new Color(0x8A97A6));
 
         JButton quit = new JButton("Quit");
-        quit.setFont(Theme.font(Font.PLAIN, 12));
+        quit.setFont(Theme.small());
         quit.setForeground(Theme.SIDEBAR_TEXT);
         quit.setHorizontalAlignment(SwingConstants.LEFT);
         quit.setBorder(new EmptyBorder(6, 0, 6, 0));
@@ -235,14 +271,13 @@ public final class MainFrame extends JFrame implements ScreenNavigator {
                 BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.BORDER),
                 new EmptyBorder(8, 16, 8, 16)));
 
-        statusLabel.setFont(Theme.font(Font.PLAIN, 12));
+        statusLabel.setFont(Theme.small());
         statusLabel.setForeground(Theme.MUTED);
         bar.add(statusLabel, BorderLayout.WEST);
 
-        JLabel hint = new JLabel("Use the menu on the left to move between screens");
-        hint.setFont(Theme.font(Font.PLAIN, 12));
-        hint.setForeground(Theme.MUTED);
-        bar.add(hint, BorderLayout.EAST);
+        hintLabel.setFont(Theme.small());
+        hintLabel.setForeground(Theme.MUTED);
+        bar.add(hintLabel, BorderLayout.EAST);
         return bar;
     }
 
@@ -277,6 +312,11 @@ public final class MainFrame extends JFrame implements ScreenNavigator {
             } else if (getModel().isRollover()) {
                 g2.setColor(Theme.SIDEBAR_HOVER);
                 g2.fillRoundRect(0, 0, getWidth(), getHeight(), 8, 8);
+            }
+            if (isFocusOwner()) {
+                g2.setColor(Color.WHITE);
+                g2.setStroke(new BasicStroke(2f));
+                g2.drawRoundRect(2, 2, getWidth() - 5, getHeight() - 5, 6, 6);
             }
             g2.dispose();
 

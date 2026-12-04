@@ -191,7 +191,7 @@ public final class LogScreen extends ScreenPanel {
         inputHint.setOpaque(false);
         inputHint.setLineWrap(true);
         inputHint.setWrapStyleWord(true);
-        inputHint.setFont(Theme.font(Font.PLAIN, 12));
+        inputHint.setFont(Theme.small());
         inputHint.setForeground(Theme.MUTED);
         JPanel inputHeader = new JPanel(new BorderLayout(0, 12));
         inputHeader.setOpaque(false);
@@ -225,14 +225,14 @@ public final class LogScreen extends ScreenPanel {
 
         JPanel footer = new JPanel(new BorderLayout(0, 8));
         footer.setOpaque(false);
-        entrySummary.setFont(Theme.font(Font.PLAIN, 12));
+        entrySummary.setFont(Theme.small());
         entrySummary.setForeground(Theme.MUTED);
         JPanel actionGroup = new JPanel(new BorderLayout(0, 4));
         actionGroup.setOpaque(false);
         actionGroup.add(entrySummary, BorderLayout.NORTH);
         actionGroup.add(actions, BorderLayout.CENTER);
         footer.add(actionGroup, BorderLayout.NORTH);
-        statusMessage.setFont(Theme.font(Font.PLAIN, 12));
+        statusMessage.setFont(Theme.small());
         statusMessage.setForeground(Theme.MUTED);
         footer.add(statusMessage, BorderLayout.CENTER);
 
@@ -248,7 +248,7 @@ public final class LogScreen extends ScreenPanel {
         feedbackArea.setOpaque(false);
         feedbackArea.setLineWrap(true);
         feedbackArea.setWrapStyleWord(true);
-        feedbackArea.setFont(Theme.font(Font.PLAIN, 13));
+        feedbackArea.setFont(Theme.body());
         feedbackArea.setForeground(Theme.TEXT);
         feedbackCard.add(feedbackArea, BorderLayout.CENTER);
         feedbackCard.setVisible(false);
@@ -264,7 +264,7 @@ public final class LogScreen extends ScreenPanel {
         JPanel text = new JPanel(new BorderLayout(0, 8));
         text.setOpaque(false);
         text.add(sectionTitle("No plan selected yet"), BorderLayout.NORTH);
-        emptyMessage.setFont(Theme.font(Font.PLAIN, 13));
+        emptyMessage.setFont(Theme.body());
         emptyMessage.setForeground(Theme.MUTED);
         text.add(emptyMessage, BorderLayout.CENTER);
         card.add(text, BorderLayout.CENTER);

@@ -30,6 +30,9 @@ import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridLayout;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.awt.event.MouseMotionAdapter;
 import java.time.LocalDate;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -69,6 +72,7 @@ public final class HistoryScreen extends ScreenPanel {
 
     private List<TrainingSession> sessions = List.of();
     private List<TrainingSession> allSessions = List.of();
+    private int hoveredRow = -1;
 
     public HistoryScreen(AppContext context, ScreenNavigator navigator) {
         super(navigator);
@@ -99,7 +103,7 @@ public final class HistoryScreen extends ScreenPanel {
         JPanel titleRow = new JPanel(new BorderLayout());
         titleRow.setOpaque(false);
         titleRow.add(sectionTitle("Training sessions"), BorderLayout.WEST);
-        resultCount.setFont(Theme.font(Font.PLAIN, 12));
+        resultCount.setFont(Theme.small());
         resultCount.setForeground(Theme.MUTED);
         titleRow.add(resultCount, BorderLayout.EAST);
         header.add(titleRow, BorderLayout.NORTH);
@@ -128,6 +132,23 @@ public final class HistoryScreen extends ScreenPanel {
         sessionTable.getSelectionModel().addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting()) {
                 showDetails();
+            }
+        });
+        sessionTable.addMouseMotionListener(new MouseMotionAdapter() {
+            @Override public void mouseMoved(MouseEvent event) {
+                int row = sessionTable.rowAtPoint(event.getPoint());
+                if (row != hoveredRow) {
+                    hoveredRow = row;
+                    sessionTable.repaint();
+                }
+            }
+        });
+        sessionTable.addMouseListener(new MouseAdapter() {
+            @Override public void mouseExited(MouseEvent event) {
+                if (hoveredRow != -1) {
+                    hoveredRow = -1;
+                    sessionTable.repaint();
+                }
             }
         });
 
@@ -174,7 +195,7 @@ public final class HistoryScreen extends ScreenPanel {
         return card;
     }
 
-    private static void styleTable(JTable table) {
+    private void styleTable(JTable table) {
         table.setSelectionBackground(new Color(0xE7F4E9));
         table.setSelectionForeground(Theme.TEXT);
         table.getTableHeader().setFont(Theme.font(Font.BOLD, 12));
@@ -187,7 +208,9 @@ public final class HistoryScreen extends ScreenPanel {
                     Object value, boolean selected, boolean focused, int row, int column) {
                 super.getTableCellRendererComponent(source, value, selected, focused, row, column);
                 setBorder(BorderFactory.createEmptyBorder(0, 10, 0, 10));
+                boolean hovered = row == hoveredRow && !selected;
                 setBackground(selected ? source.getSelectionBackground()
+                        : hovered ? new Color(0xF1F6F2)
                         : row % 2 == 0 ? Theme.SURFACE : new Color(0xF8FAFB));
                 setForeground(Theme.TEXT);
                 return this;
@@ -204,7 +227,7 @@ public final class HistoryScreen extends ScreenPanel {
         detailTitle.setForeground(Theme.TEXT);
         detailTitle.setAlignmentX(LEFT_ALIGNMENT);
 
-        detailId.setFont(Theme.font(Font.PLAIN, 12));
+        detailId.setFont(Theme.small());
         detailId.setForeground(Theme.MUTED);
         detailId.setAlignmentX(LEFT_ALIGNMENT);
 
@@ -248,6 +271,7 @@ public final class HistoryScreen extends ScreenPanel {
                 .toList();
         resultCount.setText(sessions.size() + " shown · " + allSessions.size() + " total");
         recordFirst.setVisible(allSessions.isEmpty());
+        hoveredRow = -1;
         sessionModel.setRowCount(0);
 
         for (TrainingSession session : sessions) {
@@ -330,13 +354,13 @@ public final class HistoryScreen extends ScreenPanel {
             values.setOpaque(false);
             values.setLineWrap(true);
             values.setWrapStyleWord(true);
-            values.setFont(Theme.font(Font.PLAIN, 12));
+            values.setFont(Theme.small());
             values.setForeground(Theme.MUTED);
             item.add(values, BorderLayout.CENTER);
             if (result.getFeeling() != null) {
                 JLabel feeling = new JLabel("Feeling: " + result.getFeeling().label(),
                         ExerciseFeelingPicker.icon(result.getFeeling()), JLabel.LEFT);
-                feeling.setFont(Theme.font(Font.PLAIN, 12));
+                feeling.setFont(Theme.small());
                 feeling.setForeground(Theme.MUTED);
                 item.add(feeling, BorderLayout.SOUTH);
             }

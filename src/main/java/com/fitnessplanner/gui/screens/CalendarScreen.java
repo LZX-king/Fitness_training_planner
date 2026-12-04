@@ -144,7 +144,7 @@ public final class CalendarScreen extends ScreenPanel {
         area.setEditable(false);
         area.setLineWrap(true);
         area.setWrapStyleWord(true);
-        area.setFont(Theme.font(Font.PLAIN, 13));
+        area.setFont(Theme.body());
         area.setForeground(Theme.TEXT);
         area.setBackground(Theme.SURFACE);
         JScrollPane scroll = new JScrollPane(area);
@@ -183,7 +183,7 @@ public final class CalendarScreen extends ScreenPanel {
         recentSummary.setLineWrap(true);
         recentSummary.setWrapStyleWord(true);
         recentSummary.setRows(2);
-        recentSummary.setFont(Theme.font(Font.PLAIN, 13));
+        recentSummary.setFont(Theme.body());
         recentSummary.setBackground(Theme.SURFACE);
         JPanel lower = new JPanel(new BorderLayout(0, 10));
         lower.setOpaque(false);

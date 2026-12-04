@@ -48,6 +48,7 @@ public final class HomeScreen extends ScreenPanel {
     private final JLabel planName = new JLabel();
     private final JLabel planSchedule = new JLabel();
     private final JLabel totalSessions = new JLabel();
+    private final JLabel streakLabel = new JLabel();
     private final JLabel weeklyProgress = new JLabel();
     private final SegmentedProgressBar weeklyBar = new SegmentedProgressBar();
     private final JPanel dayChoices = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
@@ -117,7 +118,7 @@ public final class HomeScreen extends ScreenPanel {
         planName.setAlignmentX(LEFT_ALIGNMENT);
 
 
-        planSchedule.setFont(Theme.font(Font.PLAIN, 13));
+        planSchedule.setFont(Theme.body());
         planSchedule.setForeground(Theme.MUTED);
         planSchedule.setAlignmentX(LEFT_ALIGNMENT);
 
@@ -184,13 +185,18 @@ public final class HomeScreen extends ScreenPanel {
         totalSessions.setAlignmentX(LEFT_ALIGNMENT);
         JLabel caption = body("Sessions recorded overall");
         caption.setAlignmentX(LEFT_ALIGNMENT);
-        weeklyProgress.setFont(Theme.font(Font.PLAIN, 13));
+        streakLabel.setFont(Theme.body());
+        streakLabel.setForeground(Theme.ACCENT);
+        streakLabel.setAlignmentX(LEFT_ALIGNMENT);
+        weeklyProgress.setFont(Theme.body());
         weeklyProgress.setForeground(Theme.MUTED);
         weeklyProgress.setAlignmentX(LEFT_ALIGNMENT);
         weeklyBar.setAlignmentX(LEFT_ALIGNMENT);
         info.add(totalSessions);
         info.add(Box.createVerticalStrut(4));
         info.add(caption);
+        info.add(Box.createVerticalStrut(4));
+        info.add(streakLabel);
         info.add(Box.createVerticalStrut(10));
         info.add(weeklyProgress);
         info.add(Box.createVerticalStrut(14));
@@ -315,7 +321,7 @@ public final class HomeScreen extends ScreenPanel {
             dosage.setOpaque(false);
             dosage.setLineWrap(true);
             dosage.setWrapStyleWord(true);
-            dosage.setFont(Theme.font(Font.PLAIN, 12));
+            dosage.setFont(Theme.small());
             detail.add(dosage, BorderLayout.CENTER);
             detail.setMinimumSize(new Dimension(0, 0));
             detail.setPreferredSize(new Dimension(100, 42));
@@ -334,6 +340,7 @@ public final class HomeScreen extends ScreenPanel {
 
     private void refreshActivityCard() {
         totalSessions.setText(String.valueOf(sessions.size()));
+        streakLabel.setText(streakText());
         if (currentPlan == null) {
             weeklyProgress.setText("Choose a plan to track this week's training days.");
             weeklyBar.setProgress(0, 0);
@@ -348,6 +355,25 @@ public final class HomeScreen extends ScreenPanel {
         weeklyProgress.setText("This week: " + completedDays + " / "
                 + currentPlan.getDaysPerWeek() + " training days");
         weeklyBar.setProgress(completedDays, currentPlan.getDaysPerWeek());
+    }
+
+    private String streakText() {
+        int streak = currentStreak();
+        if (streak == 0) return "Train today to start a streak";
+        return "Current streak: " + streak + (streak == 1 ? " day" : " days");
+    }
+
+    private int currentStreak() {
+        Set<LocalDate> days = sessions.stream()
+                .map(TrainingSession::getDate).collect(Collectors.toSet());
+        LocalDate cursor = LocalDate.now();
+        if (!days.contains(cursor)) cursor = cursor.minusDays(1);
+        int streak = 0;
+        while (days.contains(cursor)) {
+            streak++;
+            cursor = cursor.minusDays(1);
+        }
+        return streak;
     }
 
     private static final class WidthTrackingPanel extends JPanel implements Scrollable {

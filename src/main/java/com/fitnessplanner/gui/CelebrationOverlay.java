@@ -116,7 +116,7 @@ final class CelebrationOverlay extends JComponent {
             drawCentered(g, line, getWidth() / 2, textY);
             textY += 25;
         }
-        g.setFont(Theme.font(Font.PLAIN, 12));
+        g.setFont(Theme.small());
         g.setColor(Theme.MUTED);
         drawCentered(g, "Click anywhere or press Esc to continue", getWidth() / 2,
                 y + cardHeight - 24);

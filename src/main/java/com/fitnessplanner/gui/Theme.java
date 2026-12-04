@@ -2,6 +2,7 @@ package com.fitnessplanner.gui;
 
 import javax.swing.JButton;
 import javax.swing.UIManager;
+import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Cursor;
 import java.awt.Font;
@@ -29,6 +30,7 @@ public final class Theme {
     public static final Color SIDEBAR = new Color(0x1F2A37);
     public static final Color SIDEBAR_HOVER = new Color(0x2A3745);
     public static final Color SIDEBAR_TEXT = new Color(0xC7D0DA);
+    public static final Color FOCUS = new Color(0x2F6FEB);
 
     // Logical "SansSerif" resolves to Segoe UI on Windows but still gets glyph
     // fallback, so marks like ✓ / ↗ and Chinese names in plan data render instead
@@ -39,25 +41,41 @@ public final class Theme {
     }
 
     public static Font font(int style, int size) {
-        // Keep headings as designed while lifting small text throughout the GUI.
-        return new Font(FONT_FAMILY, style, size <= 17 ? size + 1 : size);
+        return new Font(FONT_FAMILY, style, legibleSize(size));
+    }
+
+    /** 正文：最常见的字号，实际渲染 14pt。 */
+    public static Font body() {
+        return font(Font.PLAIN, 13);
+    }
+
+    /** 小字/次要文本：实际渲染 13pt。 */
+    public static Font small() {
+        return font(Font.PLAIN, 12);
+    }
+
+    /**
+     * 小字统一 +1pt，保证高 DPI 屏上仍清晰；标题（18pt 及以上）按原值渲染。
+     */
+    private static int legibleSize(int size) {
+        return size <= 17 ? size + 1 : size;
     }
 
     /** 在设置系统外观之后调用，统一 Swing 默认组件的字体与背景。 */
     public static void installDefaults() {
-        Font body = font(Font.PLAIN, 13);
-        UIManager.put("Label.font", body);
-        UIManager.put("Button.font", body);
-        UIManager.put("ToggleButton.font", body);
-        UIManager.put("ComboBox.font", body);
-        UIManager.put("TextField.font", body);
-        UIManager.put("TextArea.font", body);
-        UIManager.put("List.font", body);
-        UIManager.put("Table.font", body);
+        Font bodyFont = font(Font.PLAIN, 13);
+        UIManager.put("Label.font", bodyFont);
+        UIManager.put("Button.font", bodyFont);
+        UIManager.put("ToggleButton.font", bodyFont);
+        UIManager.put("ComboBox.font", bodyFont);
+        UIManager.put("TextField.font", bodyFont);
+        UIManager.put("TextArea.font", bodyFont);
+        UIManager.put("List.font", bodyFont);
+        UIManager.put("Table.font", bodyFont);
         UIManager.put("TableHeader.font", font(Font.BOLD, 12));
-        UIManager.put("OptionPane.messageFont", body);
-        UIManager.put("OptionPane.buttonFont", body);
-        UIManager.put("ToolTip.font", body);
+        UIManager.put("OptionPane.messageFont", bodyFont);
+        UIManager.put("OptionPane.buttonFont", bodyFont);
+        UIManager.put("ToolTip.font", bodyFont);
         UIManager.put("Panel.background", BACKGROUND);
     }
 
@@ -107,6 +125,11 @@ public final class Theme {
             if (outline != null) {
                 g2.setColor(outline);
                 g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
+            }
+            if (isFocusOwner()) {
+                g2.setColor(FOCUS);
+                g2.setStroke(new BasicStroke(2f));
+                g2.drawRoundRect(2, 2, getWidth() - 5, getHeight() - 5, 8, 8);
             }
             g2.dispose();
             super.paintComponent(g);

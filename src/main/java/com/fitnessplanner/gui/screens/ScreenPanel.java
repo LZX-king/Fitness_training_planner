@@ -50,7 +50,7 @@ public abstract class ScreenPanel extends JPanel {
         titleLabel.setForeground(Theme.TEXT);
 
         JLabel subtitleLabel = new JLabel(subtitle);
-        subtitleLabel.setFont(Theme.font(Font.PLAIN, 13));
+        subtitleLabel.setFont(Theme.body());
         subtitleLabel.setForeground(Theme.MUTED);
 
         header.add(titleLabel, BorderLayout.NORTH);
@@ -77,7 +77,7 @@ public abstract class ScreenPanel extends JPanel {
 
     protected static JLabel body(String text) {
         JLabel label = new JLabel(text);
-        label.setFont(Theme.font(Font.PLAIN, 13));
+        label.setFont(Theme.body());
         label.setForeground(Theme.MUTED);
         return label;
     }
