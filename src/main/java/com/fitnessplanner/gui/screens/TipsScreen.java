@@ -14,9 +14,12 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import java.awt.BorderLayout;
+import java.awt.Color;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.Dimension;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.List;
 
 /**
@@ -25,6 +28,11 @@ import java.util.List;
 public final class TipsScreen extends ScreenPanel {
 
     private static final long serialVersionUID = 1L;
+    private static final Font ICON_FONT = loadIconFont();
+    private static final Color[] CARD_COLORS = {
+            new Color(0xEDF7F1), new Color(0xEAF3FC), new Color(0xFFF4E8)};
+    private static final Color[] ICON_COLORS = {
+            new Color(0x216A48), new Color(0x285D91), new Color(0x98541B)};
 
     private final AppContext context;
     private final JComboBox<TrainingGoal> goalBox = new JComboBox<>(TrainingGoal.values());
@@ -104,20 +112,25 @@ public final class TipsScreen extends ScreenPanel {
         tipsList.add(disclaimer);
         tipsList.add(Box.createVerticalStrut(14));
         for (int i = 0; i < tips.size(); i++) {
+            Topic topic = topic(goal, i);
+            Color accent = ICON_COLORS[i % ICON_COLORS.length];
             JPanel tip = new JPanel(new BorderLayout(14, 0));
-            tip.setBackground(Theme.SURFACE);
+            tip.setBackground(CARD_COLORS[i % CARD_COLORS.length]);
             tip.setBorder(BorderFactory.createCompoundBorder(
-                    BorderFactory.createLineBorder(Theme.BORDER),
+                    BorderFactory.createLineBorder(accent),
                     BorderFactory.createEmptyBorder(16, 18, 16, 18)));
             tip.setAlignmentX(LEFT_ALIGNMENT);
             tip.setMaximumSize(new Dimension(Integer.MAX_VALUE, 115));
-            JLabel number = new JLabel(String.format("%02d", i + 1));
-            number.setFont(Theme.font(Font.BOLD, 18));
-            number.setForeground(Theme.ACCENT);
-            tip.add(number, BorderLayout.WEST);
+            JLabel icon = new JLabel(ICON_FONT == null ? "•" : String.valueOf(topic.icon()));
+            icon.setFont(ICON_FONT == null ? Theme.font(Font.BOLD, 26) : ICON_FONT);
+            icon.setForeground(accent);
+            icon.setPreferredSize(new Dimension(48, 48));
+            icon.setHorizontalAlignment(javax.swing.SwingConstants.CENTER);
+            icon.setVerticalAlignment(javax.swing.SwingConstants.CENTER);
+            tip.add(icon, BorderLayout.WEST);
             JPanel text = new JPanel(new BorderLayout(0, 6));
             text.setOpaque(false);
-            JLabel title = new JLabel(topic(goal, i));
+            JLabel title = new JLabel(topic.title());
             title.setFont(Theme.font(Font.BOLD, 14));
             title.setForeground(Theme.TEXT);
             text.add(title, BorderLayout.NORTH);
@@ -137,13 +150,37 @@ public final class TipsScreen extends ScreenPanel {
         tipsList.repaint();
     }
 
-    private static String topic(TrainingGoal goal, int index) {
+    private record Topic(String title, char icon) { }
+
+    private static Topic topic(TrainingGoal goal, int index) {
         return switch (goal) {
-            case PHYSICAL_FITNESS -> new String[]{"Regular meals", "Balanced food", "Hydration"}[index];
-            case BUILD_MUSCLE -> new String[]{"Protein", "Enough food", "After training"}[index];
-            case FLEXIBILITY -> new String[]{"Daily routine", "Before practice"}[index];
-            case LOSE_FAT -> new String[]{"Balanced meals", "Drinks and snacks"}[index];
-            case ATHLETIC_PERFORMANCE -> new String[]{"Meal timing", "Recovery"}[index];
+            case PHYSICAL_FITNESS -> new Topic[]{
+                    new Topic("Regular meals", '\ue8b5'),
+                    new Topic("Balanced food", '\ue56c'),
+                    new Topic("Hydration", '\ue798')}[index];
+            case BUILD_MUSCLE -> new Topic[]{
+                    new Topic("Protein", '\ueacc'),
+                    new Topic("Enough food", '\ue561'),
+                    new Topic("After training", '\ueb43')}[index];
+            case FLEXIBILITY -> new Topic[]{
+                    new Topic("Daily routine", '\ueb4c'),
+                    new Topic("Before practice", '\ueb44')}[index];
+            case LOSE_FAT -> new Topic[]{
+                    new Topic("Balanced meals", '\uea35'),
+                    new Topic("Drinks and snacks", '\ue544')}[index];
+            case ATHLETIC_PERFORMANCE -> new Topic[]{
+                    new Topic("Meal timing", '\ue8b5'),
+                    new Topic("Recovery", '\ue566')}[index];
         };
+    }
+
+    private static Font loadIconFont() {
+        try (InputStream stream = TipsScreen.class.getResourceAsStream(
+                "/fonts/MaterialIcons-Regular.ttf")) {
+            return stream == null ? null
+                    : Font.createFont(Font.TRUETYPE_FONT, stream).deriveFont(30f);
+        } catch (IOException | java.awt.FontFormatException e) {
+            return null;
+        }
     }
 }

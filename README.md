@@ -28,6 +28,8 @@ The GUI's main flow is: view the current plan, training progress and today's exe
 
 Exercise images in Choose Plan are thumbnails from corresponding exercise videos indexed by the preset source IDs. They load over the Internet; exercises without a mapped video or a successful image request show an unavailable placeholder. The thumbnail mapping is stored in `src/main/resources/data/exercise_thumbnails.csv` and was derived from the [workout-database dataset](https://github.com/rthepen/workout-database).
 
+Diet Tips uses the bundled Google Material Icons font for its themed cards. The font and codepoint list are in `src/main/resources/fonts`; its Apache 2.0 license is in `src/main/resources/licenses/material-design-icons-LICENSE`. These icons work offline.
+
 After editing the bundled CSV files, explicitly refresh the Derby preset catalog from the project folder:
 
 ```text
