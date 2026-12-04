@@ -17,6 +17,7 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JOptionPane;
 import javax.swing.JScrollPane;
+import javax.swing.JTextArea;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
@@ -40,13 +41,14 @@ public final class ResourcesScreen extends ScreenPanel {
     private final JComboBox<ExperienceLevel> levelBox = new JComboBox<>(ExperienceLevel.values());
     private final JPanel recommendationList = new JPanel();
     private final JLabel basis = new JLabel();
+    private final JLabel resultCount = new JLabel();
     private final JLabel status = new JLabel("Recommendations open YouTube channels in your default browser.");
 
     public ResourcesScreen(AppContext context, ScreenNavigator navigator) {
         super(navigator);
         this.context = context;
 
-        addHeader("Creators", "YouTube channels that match your goal and experience.");
+        addHeader("Creators", "Find training channels for your goal and experience.");
 
         goalBox.addActionListener(e -> refresh());
         levelBox.addActionListener(e -> refresh());
@@ -58,26 +60,41 @@ public final class ResourcesScreen extends ScreenPanel {
         controls.add(controlLabel("Level"));
         controls.add(levelBox);
 
-        recommendationList.setLayout(new BoxLayout(recommendationList, BoxLayout.Y_AXIS));
-        recommendationList.setBackground(Theme.SURFACE);
-        JScrollPane scroll = new JScrollPane(recommendationList);
-        scroll.setBorder(BorderFactory.createEmptyBorder());
-        scroll.getViewport().setBackground(Theme.SURFACE);
-        scroll.getVerticalScrollBar().setUnitIncrement(18);
-
-        JPanel card = card();
-        JPanel heading = new JPanel(new BorderLayout(0, 8));
-        heading.setOpaque(false);
+        JPanel filterCard = card();
         basis.setFont(Theme.font(Font.BOLD, 14));
         basis.setForeground(Theme.ACCENT);
-        heading.add(basis, BorderLayout.NORTH);
-        heading.add(controls, BorderLayout.SOUTH);
-        card.add(heading, BorderLayout.NORTH);
-        card.add(scroll, BorderLayout.CENTER);
+        filterCard.add(basis, BorderLayout.NORTH);
+        filterCard.add(controls, BorderLayout.SOUTH);
+        filterCard.setAlignmentX(LEFT_ALIGNMENT);
+        filterCard.setMaximumSize(new Dimension(Integer.MAX_VALUE, 125));
+
+        resultCount.setFont(Theme.font(Font.BOLD, 14));
+        resultCount.setForeground(Theme.TEXT);
+        resultCount.setAlignmentX(LEFT_ALIGNMENT);
+        recommendationList.setLayout(new BoxLayout(recommendationList, BoxLayout.Y_AXIS));
+        recommendationList.setOpaque(false);
+        recommendationList.setAlignmentX(LEFT_ALIGNMENT);
         status.setFont(Theme.font(Font.PLAIN, 12));
         status.setForeground(Theme.MUTED);
-        card.add(status, BorderLayout.SOUTH);
-        add(card, BorderLayout.CENTER);
+        status.setAlignmentX(LEFT_ALIGNMENT);
+        JPanel stack = new JPanel();
+        stack.setOpaque(false);
+        stack.setLayout(new BoxLayout(stack, BoxLayout.Y_AXIS));
+        stack.add(filterCard);
+        stack.add(Box.createVerticalStrut(18));
+        stack.add(resultCount);
+        stack.add(Box.createVerticalStrut(10));
+        stack.add(recommendationList);
+        stack.add(Box.createVerticalStrut(8));
+        stack.add(status);
+        JPanel page = new JPanel(new BorderLayout());
+        page.setOpaque(false);
+        page.add(stack, BorderLayout.NORTH);
+        JScrollPane scroll = new JScrollPane(page);
+        scroll.setBorder(BorderFactory.createEmptyBorder());
+        scroll.getViewport().setBackground(Theme.BACKGROUND);
+        scroll.getVerticalScrollBar().setUnitIncrement(18);
+        add(scroll, BorderLayout.CENTER);
     }
 
     @Override
@@ -112,10 +129,11 @@ public final class ResourcesScreen extends ScreenPanel {
             return;
         }
 
-        basis.setText("For " + goal.getLabel() + " · " + level.getLabel()
-                + "  |  YouTube channel recommendations");
+        basis.setText(goal.getLabel() + " · " + level.getLabel());
         recommendationList.removeAll();
         var recommendations = context.getResourceAdvisor().recommend(goal, level);
+        resultCount.setText(recommendations.size() + " recommended YouTube "
+                + (recommendations.size() == 1 ? "channel" : "channels"));
         status.setForeground(Theme.MUTED);
         status.setText("Recommendations open YouTube channels in your default browser.");
         if (recommendations.isEmpty()) {
@@ -135,12 +153,20 @@ public final class ResourcesScreen extends ScreenPanel {
             name.setFont(Theme.font(Font.BOLD, 16));
             name.setForeground(Theme.TEXT);
             text.add(name, BorderLayout.NORTH);
-            JLabel reason = new JLabel("<html><div style='width:320px'>"
-                    + recommendation.getReason() + "</div></html>");
+            JTextArea reason = new JTextArea(recommendation.getReason(), 2, 1);
+            reason.setEditable(false);
+            reason.setOpaque(false);
+            reason.setLineWrap(true);
+            reason.setWrapStyleWord(true);
             reason.setFont(Theme.font(Font.PLAIN, 13));
+            reason.setForeground(Theme.TEXT);
             text.add(reason, BorderLayout.CENTER);
+            JLabel kind = new JLabel("YouTube channel · Suitable for " + level.getLabel());
+            kind.setFont(Theme.font(Font.PLAIN, 12));
+            kind.setForeground(Theme.MUTED);
+            text.add(kind, BorderLayout.SOUTH);
             item.add(text, BorderLayout.CENTER);
-            JButton open = Theme.secondaryButton("Open channel");
+            JButton open = Theme.secondaryButton("Open YouTube channel  ↗");
             open.addActionListener(e -> openChannel(recommendation));
             item.add(open, BorderLayout.EAST);
             recommendationList.add(item);

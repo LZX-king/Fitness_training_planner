@@ -7,7 +7,6 @@ import com.fitnessplanner.exception.InvalidInputException;
 import com.fitnessplanner.exception.PlanDataException;
 import com.fitnessplanner.model.ExerciseResult;
 import com.fitnessplanner.model.PlanDay;
-import com.fitnessplanner.model.SetResult;
 import com.fitnessplanner.model.TrainingPlan;
 import com.fitnessplanner.model.TrainingSession;
 
@@ -20,6 +19,7 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
+import javax.swing.JTextArea;
 import javax.swing.ListSelectionModel;
 import javax.swing.JOptionPane;
 import javax.swing.table.DefaultTableModel;
@@ -35,9 +35,9 @@ import java.util.LinkedHashSet;
 import java.util.List;
 
 /**
- * 历史记录：上面的表格列出训练场次，选中一行后在下方展开该次训练的动作明细。
+ * 历史记录：上面的表格列出训练场次，选中一行后在下方按动作展示实际组数。
  * <p>
- * 表格只展示可读信息（日期、计划、训练日、动作数），完整 session ID 放在明细里，
+ * 表格只展示可读信息（日期、计划、训练日、动作与组数），完整 session ID 放在明细里，
  * 便于以后接「更正记录」时使用。
  */
 public final class HistoryScreen extends ScreenPanel {
@@ -47,7 +47,7 @@ public final class HistoryScreen extends ScreenPanel {
     private final AppContext context;
 
     private final DefaultTableModel sessionModel = new DefaultTableModel(
-            new Object[]{"Date", "Plan", "Training day", "Summary"}, 0) {
+            new Object[]{"Date", "Plan", "Training day", "Work done"}, 0) {
         private static final long serialVersionUID = 1L;
 
         @Override
@@ -57,19 +57,11 @@ public final class HistoryScreen extends ScreenPanel {
     };
     private final JTable sessionTable = new JTable(sessionModel);
 
-    private final DefaultTableModel detailModel = new DefaultTableModel(
-            new Object[]{"Exercise", "Set", "Actual"}, 0) {
-        private static final long serialVersionUID = 1L;
-
-        @Override
-        public boolean isCellEditable(int row, int column) {
-            return false;
-        }
-    };
-    private final JTable detailTable = new JTable(detailModel);
+    private final JPanel detailList = new JPanel();
     private final JLabel detailTitle = new JLabel("Select a session to see its exercises.");
     private final JLabel detailId = new JLabel(" ");
     private final JLabel resultCount = new JLabel();
+    private final JButton recordFirst = Theme.primaryButton("Record a session");
     private final JButton correctButton = Theme.secondaryButton("Correct selected");
     private final JComboBox<PlanFilter> planFilter = new JComboBox<>();
     private final JComboBox<String> periodFilter = new JComboBox<>(
@@ -144,6 +136,13 @@ public final class HistoryScreen extends ScreenPanel {
 
         card.add(scroll, BorderLayout.CENTER);
 
+        recordFirst.addActionListener(e -> navigator.showScreen(Screen.LOG));
+        JPanel emptyAction = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        emptyAction.setOpaque(false);
+        emptyAction.add(recordFirst);
+        card.add(emptyAction, BorderLayout.SOUTH);
+        recordFirst.setVisible(false);
+
         correctButton.setEnabled(false);
         correctButton.addActionListener(e -> correctSelected());
         return card;
@@ -158,19 +157,12 @@ public final class HistoryScreen extends ScreenPanel {
         header.add(buildDetailInfo(), BorderLayout.CENTER);
         card.add(header, BorderLayout.NORTH);
 
-        detailTable.setRowHeight(34);
-        detailTable.setFillsViewportHeight(true);
-        detailTable.setShowGrid(false);
-        detailTable.setIntercellSpacing(new Dimension(0, 1));
-        detailTable.getTableHeader().setReorderingAllowed(false);
-        styleTable(detailTable);
-        detailTable.getColumnModel().getColumn(0).setPreferredWidth(320);
-        detailTable.getColumnModel().getColumn(1).setPreferredWidth(70);
-        detailTable.getColumnModel().getColumn(2).setPreferredWidth(120);
-
-        JScrollPane scroll = new JScrollPane(detailTable);
+        detailList.setBackground(Theme.SURFACE);
+        detailList.setLayout(new BoxLayout(detailList, BoxLayout.Y_AXIS));
+        JScrollPane scroll = new JScrollPane(detailList);
         scroll.setBorder(BorderFactory.createEmptyBorder());
         scroll.getViewport().setBackground(Theme.SURFACE);
+        scroll.getVerticalScrollBar().setUnitIncrement(16);
         card.add(scroll, BorderLayout.CENTER);
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
         actions.setOpaque(false);
@@ -253,6 +245,7 @@ public final class HistoryScreen extends ScreenPanel {
                 .filter(session -> cutoff == null || !session.getDate().isBefore(cutoff))
                 .toList();
         resultCount.setText(sessions.size() + " shown · " + allSessions.size() + " total");
+        recordFirst.setVisible(allSessions.isEmpty());
         sessionModel.setRowCount(0);
 
         for (TrainingSession session : sessions) {
@@ -261,10 +254,9 @@ public final class HistoryScreen extends ScreenPanel {
                     session.getDate(),
                     plan == null ? session.getPlanId() : plan.getName(),
                     dayTitle(session, plan),
-                    session.getResults().stream().limit(2)
-                            .map(ExerciseResult::getExerciseName)
-                            .collect(java.util.stream.Collectors.joining(", "))
-                            + (session.getResults().size() > 2 ? "…" : "")
+                    session.getResults().size() + " exercises · "
+                            + session.getResults().stream().mapToInt(result -> result.getSets().size()).sum()
+                            + " sets"
             });
         }
 
@@ -315,20 +307,46 @@ public final class HistoryScreen extends ScreenPanel {
         detailId.setText(session.getResults().size() + " exercises  ·  " + setCount
                 + " sets  ·  Session ID: " + session.getSessionId());
 
-        detailModel.setRowCount(0);
+        detailList.removeAll();
         for (ExerciseResult result : session.getResults()) {
-            for (SetResult set : result.getSets()) {
-                detailModel.addRow(new Object[]{result.getExerciseName(),
-                        "Set " + set.getSetNumber(), set.getActualAmount() + " " + result.getUnit()});
-            }
+            JPanel item = new JPanel(new BorderLayout(0, 8));
+            item.setBackground(Theme.SURFACE);
+            item.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(Theme.BORDER),
+                    BorderFactory.createEmptyBorder(11, 13, 11, 13)));
+            item.setAlignmentX(LEFT_ALIGNMENT);
+            item.setMaximumSize(new Dimension(Integer.MAX_VALUE, 90));
+            JLabel name = new JLabel(result.getExerciseName());
+            name.setFont(Theme.font(Font.BOLD, 14));
+            name.setForeground(Theme.TEXT);
+            item.add(name, BorderLayout.NORTH);
+            String amounts = result.getSets().stream()
+                    .map(set -> "Set " + set.getSetNumber() + ": "
+                            + set.getActualAmount() + " " + result.getUnit())
+                    .collect(java.util.stream.Collectors.joining("     ·     "));
+            JTextArea values = new JTextArea(amounts);
+            values.setEditable(false);
+            values.setOpaque(false);
+            values.setLineWrap(true);
+            values.setWrapStyleWord(true);
+            values.setFont(Theme.font(Font.PLAIN, 12));
+            values.setForeground(Theme.MUTED);
+            item.add(values, BorderLayout.CENTER);
+            detailList.add(item);
+            detailList.add(Box.createVerticalStrut(8));
         }
+        detailList.revalidate();
+        detailList.repaint();
     }
 
     private void clearDetails(String message) {
         correctButton.setEnabled(false);
         detailTitle.setText(message);
         detailId.setText(" ");
-        detailModel.setRowCount(0);
+        detailList.removeAll();
+        detailList.add(body(message));
+        detailList.revalidate();
+        detailList.repaint();
     }
 
     private TrainingPlan planOf(TrainingSession session) {
