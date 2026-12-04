@@ -30,6 +30,8 @@ Exercise images in Choose Plan are thumbnails from corresponding exercise videos
 
 Diet Tips uses the bundled Google Material Icons font for its themed cards. The font and codepoint list are in `src/main/resources/fonts`; its Apache 2.0 license is in `src/main/resources/licenses/material-design-icons-LICENSE`. These icons work offline.
 
+Creators includes Chinese-language channels 周六野 Zoey and May Fit, plus the Cantonese channel GymBeginner 健身入門. Channel avatars load at runtime through the [unavatar YouTube endpoint](https://unavatar.io/docs); if the Internet or avatar service is unavailable, each card shows a letter or character badge instead. No channel avatar is bundled with the application.
+
 After editing the bundled CSV files, explicitly refresh the Derby preset catalog from the project folder:
 
 ```text

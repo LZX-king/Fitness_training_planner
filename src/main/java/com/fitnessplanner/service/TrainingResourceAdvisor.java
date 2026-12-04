@@ -16,7 +16,7 @@ import java.util.Map;
  * 按「训练目标 + 经验等级」推荐站外的 YouTube 训练频道。
  * <p>
  * 频道清单与推荐规则以常量形式放在这里：这些是固定的编辑内容而不是用户数据，
- * 规模也小（7 个频道、5 个目标），单独做一套 CSV 仓库只会增加读取与校验的负担。
+ * 规模也小（10 个频道、5 个目标），单独做一套 CSV 仓库只会增加读取与校验的负担。
  * <p>
  * 筛选分两步，与 PlanMatcher 的思路一致：
  * <ol>
@@ -62,6 +62,21 @@ public class TrainingResourceAdvisor {
             "https://www.youtube.com/@athleanx",
             EnumSet.of(ExperienceLevel.INTERMEDIATE, ExperienceLevel.ADVANCED));
 
+    private static final TrainingResource ZOEY = new TrainingResource(
+            "周六野 Zoey",
+            "https://www.youtube.com/channel/UC-PTZe2Nx-Pozlmi1o3vSyQ",
+            EnumSet.of(ExperienceLevel.BEGINNER, ExperienceLevel.INTERMEDIATE));
+
+    private static final TrainingResource MAY_FIT = new TrainingResource(
+            "May Fit",
+            "https://www.youtube.com/channel/UCxGeKqFaKqpzkuFNGCFjcuA",
+            EnumSet.of(ExperienceLevel.BEGINNER, ExperienceLevel.INTERMEDIATE));
+
+    private static final TrainingResource GYM_BEGINNER = new TrainingResource(
+            "GymBeginner 健身入門",
+            "https://www.youtube.com/@GymbeginnerVideoChannel",
+            EnumSet.of(ExperienceLevel.BEGINNER));
+
     /** 目标 -> 候选频道。用 EnumMap 保证遍历顺序与枚举声明一致，结果可复现。 */
     private static final Map<TrainingGoal, List<Recommendation>> BY_GOAL = buildByGoal();
 
@@ -96,29 +111,43 @@ public class TrainingResourceAdvisor {
                 new Recommendation(FITNESS_BLENDER,
                         "Follow-along cardio, HIIT and circuit sessions that build everyday stamina without a gym."),
                 new Recommendation(HYBRID_CALISTHENICS,
-                        "Bodyweight progressions at every difficulty, good for building general fitness anywhere.")));
+                        "Bodyweight progressions at every difficulty, good for building general fitness anywhere."),
+                new Recommendation(MAY_FIT,
+                        "Chinese-language home strength and cardio sessions with clear follow-along structure."),
+                new Recommendation(GYM_BEGINNER,
+                        "Cantonese beginner-friendly movement demonstrations, including gentle home exercise.")));
 
         map.put(TrainingGoal.BUILD_MUSCLE, List.of(
                 new Recommendation(JEFF_NIPPARD,
                         "Evidence-based hypertrophy coaching on training volume, progression and exercise selection."),
                 new Recommendation(FITNESS_BLENDER,
-                        "Extra strength and hypertrophy sessions to add volume alongside your main plan.")));
+                        "Extra strength and hypertrophy sessions to add volume alongside your main plan."),
+                new Recommendation(MAY_FIT,
+                        "Chinese-language dumbbell and gym strength sessions for learning a repeatable routine.")));
 
         map.put(TrainingGoal.FLEXIBILITY, List.of(
                 new Recommendation(YOGA_WITH_ADRIENE,
                         "Guided yoga flows for flexibility, mobility and post-training recovery."),
                 new Recommendation(TOM_MERRICK,
-                        "Focused hip, shoulder and full-body mobility routines that build usable range of motion.")));
+                        "Focused hip, shoulder and full-body mobility routines that build usable range of motion."),
+                new Recommendation(MAY_FIT,
+                        "Chinese-language stretching and cool-down videos to follow after a workout.")));
 
         map.put(TrainingGoal.LOSE_FAT, List.of(
                 new Recommendation(FITNESS_BLENDER,
-                        "Long follow-along cardio and HIIT workouts suited to steady fat loss.")));
+                        "Follow-along cardio and HIIT sessions for adding regular activity to a fat-loss goal."),
+                new Recommendation(ZOEY,
+                        "Chinese-language low-equipment cardio and home workouts that are easy to follow."),
+                new Recommendation(MAY_FIT,
+                        "Chinese-language home cardio and strength sessions with beginner options.")));
 
         map.put(TrainingGoal.ATHLETIC_PERFORMANCE, List.of(
                 new Recommendation(THE_BIONEER,
                         "Functional training for strength, speed, body control and athletic movement."),
                 new Recommendation(ATHLEAN_X,
-                        "Strength and performance training with a strong focus on technique and joint-safe execution.")));
+                        "Strength and performance training with a strong focus on technique and joint-safe execution."),
+                new Recommendation(HYBRID_CALISTHENICS,
+                        "Beginner bodyweight progressions for a basic strength and body-control foundation.")));
 
         return Collections.unmodifiableMap(map);
     }

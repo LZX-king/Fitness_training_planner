@@ -18,5 +18,9 @@ public class ResourcesScreenLinkTest {
                 () -> ResourcesScreen.channelUri("http://www.youtube.com/@JeffNippard"));
         assertThrows(URISyntaxException.class,
                 () -> ResourcesScreen.channelUri("not a url"));
+        assertEquals("UC-PTZe2Nx-Pozlmi1o3vSyQ", CreatorAvatar.avatarKey(
+                "https://www.youtube.com/channel/UC-PTZe2Nx-Pozlmi1o3vSyQ"));
+        assertEquals("JeffNippard", CreatorAvatar.avatarKey(
+                "https://www.youtube.com/@JeffNippard"));
     }
 }

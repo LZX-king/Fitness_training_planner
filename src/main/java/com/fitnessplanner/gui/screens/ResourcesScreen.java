@@ -147,6 +147,8 @@ public final class ResourcesScreen extends ScreenPanel {
                     BorderFactory.createEmptyBorder(16, 18, 16, 18)));
             item.setAlignmentX(LEFT_ALIGNMENT);
             item.setMaximumSize(new Dimension(Integer.MAX_VALUE, 130));
+            item.add(new CreatorAvatar(recommendation.getResource().getName(),
+                    recommendation.getResource().getUrl()), BorderLayout.WEST);
             JPanel text = new JPanel(new BorderLayout(0, 8));
             text.setOpaque(false);
             JLabel name = new JLabel(recommendation.getResource().getName());
