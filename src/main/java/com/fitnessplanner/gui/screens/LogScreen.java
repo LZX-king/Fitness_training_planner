@@ -398,6 +398,7 @@ public final class LogScreen extends ScreenPanel {
                     + week.plannedDaysPerWeek() + ".\n"
                     + feedback.encouragement());
             feedbackCard.setVisible(true);
+            navigator.showCelebration(feedback.encouragement());
         } catch (RuntimeException e) {
             showMessage("Session saved (ID: " + session.getSessionId()
                     + "), but feedback could not be shown: " + e.getMessage(), false);

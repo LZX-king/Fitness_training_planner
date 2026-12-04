@@ -26,6 +26,10 @@ public interface ScreenNavigator {
     default void syncHomeChecklist(String planId, int dayNumber, Set<String> exerciseIds) {
     }
 
+    /** Celebrate a successfully saved training session in the main window. */
+    default void showCelebration(String encouragement) {
+    }
+
     /** 让主窗口重新读取状态栏内容，例如保存新计划之后。 */
     default void refreshStatus() {
     }

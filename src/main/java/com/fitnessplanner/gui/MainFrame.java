@@ -50,6 +50,7 @@ public final class MainFrame extends JFrame implements ScreenNavigator {
     private final Map<Screen, ScreenPanel> screens = new EnumMap<>(Screen.class);
     private final Map<Screen, JToggleButton> navButtons = new EnumMap<>(Screen.class);
     private final JLabel statusLabel = new JLabel(" ");
+    private final CelebrationOverlay celebration = new CelebrationOverlay();
     private Screen currentScreen = Screen.HOME;
 
     public MainFrame(AppContext context) {
@@ -72,6 +73,7 @@ public final class MainFrame extends JFrame implements ScreenNavigator {
         add(createSidebar(), BorderLayout.WEST);
         add(content, BorderLayout.CENTER);
         add(createStatusBar(), BorderLayout.SOUTH);
+        setGlassPane(celebration);
 
         showScreen(Screen.HOME);
     }
@@ -113,6 +115,11 @@ public final class MainFrame extends JFrame implements ScreenNavigator {
     @Override
     public void syncHomeChecklist(String planId, int dayNumber, java.util.Set<String> exerciseIds) {
         ((LogScreen) screens.get(Screen.LOG)).syncHomeChecklist(planId, dayNumber, exerciseIds);
+    }
+
+    @Override
+    public void showCelebration(String encouragement) {
+        celebration.showCelebration(encouragement);
     }
 
     private ScreenPanel createScreen(Screen screen) {
