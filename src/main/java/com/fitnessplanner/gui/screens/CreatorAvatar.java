@@ -115,16 +115,19 @@ final class CreatorAvatar extends JLabel {
         try {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                     RenderingHints.VALUE_ANTIALIAS_ON);
+            int side = Math.min(SIZE, Math.min(getWidth(), getHeight()));
+            int x = (getWidth() - side) / 2;
+            int y = (getHeight() - side) / 2;
             if (avatar == null) {
                 g.setColor(new Color(0xE7F4E9));
-                g.fillOval(0, 0, getWidth() - 1, getHeight() - 1);
+                g.fillOval(x, y, side, side);
             } else {
                 g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
                         RenderingHints.VALUE_INTERPOLATION_BICUBIC);
                 g.setRenderingHint(RenderingHints.KEY_RENDERING,
                         RenderingHints.VALUE_RENDER_QUALITY);
-                g.setClip(new Ellipse2D.Float(0, 0, getWidth(), getHeight()));
-                g.drawImage(avatar, 0, 0, getWidth(), getHeight(), null);
+                g.setClip(new Ellipse2D.Float(x, y, side, side));
+                g.drawImage(avatar, x, y, side, side, null);
             }
         } finally {
             g.dispose();
