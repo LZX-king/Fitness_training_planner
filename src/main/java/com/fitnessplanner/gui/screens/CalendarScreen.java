@@ -3,94 +3,96 @@ package com.fitnessplanner.gui.screens;
 import com.fitnessplanner.gui.AppContext;
 import com.fitnessplanner.gui.ScreenNavigator;
 import com.fitnessplanner.gui.Theme;
-import com.fitnessplanner.model.ExerciseResult;
-import com.fitnessplanner.model.SetResult;
 import com.fitnessplanner.model.TrainingPlan;
 import com.fitnessplanner.model.TrainingSession;
 import com.fitnessplanner.service.RecentTrainingSummary;
 
 import javax.swing.BorderFactory;
+import javax.swing.Box;
+import javax.swing.BoxLayout;
 import javax.swing.JButton;
-import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
-import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
+import javax.swing.SwingConstants;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridLayout;
+import java.util.Map;
+import java.util.stream.Collectors;
 import java.time.LocalDate;
-import java.time.YearMonth;
-import java.time.format.TextStyle;
 import java.util.List;
-import java.util.Locale;
 
-/** Month calendar of all saved training sessions, regardless of current plan. */
+/** Year heatmap of all saved training sessions, regardless of current plan. */
 public final class CalendarScreen extends ScreenPanel {
     private static final long serialVersionUID = 1L;
     private final AppContext context;
-    private final JLabel monthLabel = sectionTitle("");
-    private final JPanel grid = new JPanel(new GridLayout(7, 7, 5, 5));
-    private final JTextArea dayDetails = new JTextArea();
+    private final JLabel yearLabel = sectionTitle("");
+    private final TrainingHeatmap heatmap = new TrainingHeatmap(this::selectDate);
+    private final JPanel dayDetails = new JPanel();
     private final JTextArea recentSummary = new JTextArea();
     private final JLabel trainingDaysMetric = metricLabel();
     private final JLabel sessionsMetric = metricLabel();
     private final JLabel plansMetric = metricLabel();
-    private final JComboBox<SessionChoice> daySessions = new JComboBox<>();
-    private final JButton viewSession = Theme.secondaryButton("Open in History");
     private JScrollPane pageScroll;
-    private YearMonth month = YearMonth.now();
+    private int year = LocalDate.now().getYear();
     private LocalDate selectedDate = LocalDate.now();
     private List<TrainingSession> sessions = List.of();
 
     public CalendarScreen(AppContext context, ScreenNavigator navigator) {
         super(navigator);
         this.context = context;
-        addHeader("Training Calendar", "Training days across every plan; choose a date for session details.");
+        addHeader("Training Calendar", "Your training activity across all plans.");
 
         JPanel calendar = card();
         JPanel controls = new JPanel(new BorderLayout());
         controls.setOpaque(false);
         JPanel navigation = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
         navigation.setOpaque(false);
-        JButton previous = Theme.secondaryButton("‹");
-        JButton next = Theme.secondaryButton("›");
-        previous.addActionListener(e -> changeMonth(-1));
-        next.addActionListener(e -> changeMonth(1));
+        JButton previous = Theme.secondaryButton("Previous year");
+        JButton next = Theme.secondaryButton("Next year");
+        previous.addActionListener(e -> changeYear(-1));
+        next.addActionListener(e -> changeYear(1));
         navigation.add(previous);
         navigation.add(next);
-        controls.add(monthLabel, BorderLayout.WEST);
+        controls.add(yearLabel, BorderLayout.WEST);
         controls.add(navigation, BorderLayout.EAST);
         calendar.add(controls, BorderLayout.NORTH);
-        grid.setOpaque(false);
-        calendar.add(grid, BorderLayout.CENTER);
-        calendar.setPreferredSize(new Dimension(0, 470));
+        calendar.add(heatmap, BorderLayout.CENTER);
+        JPanel legend = new JPanel(new FlowLayout(FlowLayout.LEFT, 5, 0));
+        legend.setOpaque(false);
+        legend.add(body("Fewer sessions"));
+        for (int level = 0; level < 5; level++) {
+            JLabel swatch = new JLabel("  ");
+            swatch.setOpaque(true);
+            swatch.setBackground(TrainingHeatmap.levelColor(level));
+            swatch.setBorder(BorderFactory.createLineBorder(Theme.BORDER));
+            legend.add(swatch);
+        }
+        legend.add(body("More sessions · click a day for details"));
+        calendar.add(legend, BorderLayout.SOUTH);
+        calendar.setPreferredSize(new Dimension(0, 300));
 
         JPanel lower = new JPanel(new GridLayout(1, 2, 16, 0));
         lower.setOpaque(false);
-        lower.setPreferredSize(new Dimension(0, 245));
-        JPanel selectedCard = textCard("Selected date", dayDetails);
-        JPanel selectedActions = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        selectedActions.setOpaque(false);
-        daySessions.setPreferredSize(new Dimension(165, 30));
-        selectedActions.add(daySessions);
-        viewSession.setEnabled(false);
-        viewSession.addActionListener(e -> {
-            SessionChoice choice = (SessionChoice) daySessions.getSelectedItem();
-            if (choice != null) navigator.showHistorySession(choice.id());
-        });
-        selectedActions.add(viewSession);
-        daySessions.addActionListener(e -> viewSession.setEnabled(daySessions.getSelectedItem() != null));
-        selectedCard.add(selectedActions, BorderLayout.SOUTH);
+        lower.setPreferredSize(new Dimension(0, 260));
+        JPanel selectedCard = card();
+        selectedCard.add(sectionTitle("Selected date"), BorderLayout.NORTH);
+        dayDetails.setOpaque(false);
+        dayDetails.setLayout(new BoxLayout(dayDetails, BoxLayout.Y_AXIS));
+        JScrollPane dayScroll = new JScrollPane(dayDetails);
+        dayScroll.setBorder(BorderFactory.createEmptyBorder());
+        dayScroll.getVerticalScrollBar().setUnitIncrement(16);
+        selectedCard.add(dayScroll, BorderLayout.CENTER);
         lower.add(selectedCard);
         lower.add(summaryCard());
         JPanel page = new JPanel(new BorderLayout(0, 16));
         page.setOpaque(false);
-        page.setPreferredSize(new Dimension(800, 731));
+        page.setPreferredSize(new Dimension(800, 576));
         page.add(calendar, BorderLayout.NORTH);
         page.add(lower, BorderLayout.CENTER);
         pageScroll = new JScrollPane(page);
@@ -130,8 +132,12 @@ public final class CalendarScreen extends ScreenPanel {
 
     private static JLabel metricLabel() {
         JLabel label = new JLabel();
-        label.setFont(Theme.font(Font.PLAIN, 13));
+        label.setFont(Theme.font(Font.PLAIN, 14));
         label.setForeground(Theme.ACCENT);
+        label.setHorizontalAlignment(SwingConstants.CENTER);
+        label.setOpaque(true);
+        label.setBackground(new java.awt.Color(0xF1F8F1));
+        label.setBorder(BorderFactory.createLineBorder(Theme.BORDER));
         return label;
     }
 
@@ -156,11 +162,11 @@ public final class CalendarScreen extends ScreenPanel {
         return panel;
     }
 
-    private void changeMonth(int offset) {
-        month = month.plusMonths(offset);
+    private void changeYear(int offset) {
+        year += offset;
         selectedDate = sessions.stream().map(TrainingSession::getDate)
-                .filter(date -> YearMonth.from(date).equals(month))
-                .max(LocalDate::compareTo).orElse(null);
+                .filter(date -> date.getYear() == year)
+                .max(LocalDate::compareTo).orElse(LocalDate.of(year, 1, 1));
         renderCalendar();
         renderDay();
         scrollToTop();
@@ -171,86 +177,55 @@ public final class CalendarScreen extends ScreenPanel {
     }
 
     private void renderCalendar() {
-        monthLabel.setText(month.getMonth().getDisplayName(TextStyle.FULL, Locale.ENGLISH)
-                + " " + month.getYear() + "     ● = training sessions  |  Green border = selected");
-        grid.removeAll();
-        for (String weekday : new String[]{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"}) {
-            JLabel label = new JLabel(weekday, SwingConstants.CENTER);
-            label.setFont(Theme.font(Font.BOLD, 12));
-            grid.add(label);
-        }
-        int firstIndex = month.atDay(1).getDayOfWeek().getValue() - 1;
-        for (int slot = 0; slot < 42; slot++) {
-            int dayNumber = slot - firstIndex + 1;
-            if (dayNumber < 1 || dayNumber > month.lengthOfMonth()) {
-                grid.add(new JLabel());
-                continue;
-            }
-            LocalDate date = month.atDay(dayNumber);
-            List<TrainingSession> onDate = sessions.stream()
-                    .filter(s -> s.getDate().equals(date)).toList();
-            int count = onDate.size();
-            List<String> planIds = onDate.stream().map(TrainingSession::getPlanId).distinct().toList();
-            String marker = planIds.size() == 1 ? planIds.get(0) : planIds.size() + " plans";
-            JButton day = new JButton("<html><center>" + dayNumber
-                    + (date.equals(LocalDate.now()) ? " today" : "")
-                    + (count > 0 ? "<br><font color='#2E7D32'>● " + count
-                            + " · " + marker + "</font>" : "")
-                    + "</center></html>");
-            if (count > 0) day.setToolTipText(count + " sessions from "
-                    + String.join(", ", planIds));
-            day.setFont(Theme.font(Font.PLAIN, 13));
-            day.setBackground(date.equals(selectedDate) ? new java.awt.Color(0xDAEFD8) : Theme.SURFACE);
-            day.setOpaque(true);
-            day.setBorder(BorderFactory.createLineBorder(date.equals(selectedDate)
-                    ? Theme.ACCENT : date.equals(LocalDate.now()) ? Theme.TEXT : Theme.BORDER,
-                    date.equals(selectedDate) ? 2 : 1));
-            day.addActionListener(e -> {
-                selectedDate = date;
-                renderCalendar();
-                renderDay();
-            });
-            grid.add(day);
-        }
-        grid.revalidate();
-        grid.repaint();
+        yearLabel.setText(year + " · " + sessions.stream()
+                .filter(session -> session.getDate().getYear() == year).count() + " saved sessions");
+        Map<LocalDate, Long> counts = sessions.stream()
+                .filter(session -> session.getDate().getYear() == year)
+                .collect(Collectors.groupingBy(TrainingSession::getDate, Collectors.counting()));
+        heatmap.setData(year, counts, selectedDate);
+    }
+
+    private void selectDate(LocalDate date) {
+        selectedDate = date;
+        renderCalendar();
+        renderDay();
     }
 
     private void renderDay() {
-        daySessions.removeAllItems();
-        if (selectedDate == null) {
-            dayDetails.setText("Select a date to see any saved training sessions.");
-            viewSession.setEnabled(false);
-            return;
+        dayDetails.removeAll();
+        List<TrainingSession> onDate = sessions.stream()
+                .filter(session -> session.getDate().equals(selectedDate)).toList();
+        JLabel heading = sectionTitle(selectedDate + " · " + onDate.size()
+                + (onDate.size() == 1 ? " session" : " sessions"));
+        heading.setAlignmentX(LEFT_ALIGNMENT);
+        dayDetails.add(heading);
+        dayDetails.add(Box.createVerticalStrut(10));
+        if (onDate.isEmpty()) {
+            JLabel empty = body("No training recorded on this date.");
+            empty.setAlignmentX(LEFT_ALIGNMENT);
+            dayDetails.add(empty);
         }
-        StringBuilder detail = new StringBuilder(selectedDate.toString());
-        int count = 0;
-        for (TrainingSession session : sessions) {
-            if (!session.getDate().equals(selectedDate)) continue;
-            count++;
+        for (TrainingSession session : onDate) {
             String plan = context.getPlanRepository().findById(session.getPlanId())
                     .map(TrainingPlan::getName).orElse(session.getPlanId());
-            daySessions.addItem(new SessionChoice(session.getSessionId(),
-                    count + ". " + plan + " · D" + session.getDayNumber()));
-            detail.append("\n\nSession ").append(count).append(": ").append(plan).append(" (Day ")
-                    .append(session.getDayNumber()).append(")");
-            for (ExerciseResult result : session.getResults()) {
-                detail.append("\n• ").append(result.getExerciseName()).append(": ");
-                for (int i = 0; i < result.getSets().size(); i++) {
-                    if (i > 0) detail.append(", ");
-                    SetResult set = result.getSets().get(i);
-                    detail.append(set.getActualAmount());
-                }
-                detail.append(" ").append(result.getUnit());
-            }
+            int sets = session.getResults().stream().mapToInt(result -> result.getSets().size()).sum();
+            JPanel row = new JPanel(new BorderLayout(8, 0));
+            row.setBackground(Theme.SURFACE);
+            row.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(Theme.BORDER),
+                    BorderFactory.createEmptyBorder(8, 10, 8, 10)));
+            row.setAlignmentX(LEFT_ALIGNMENT);
+            row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 66));
+            JLabel details = new JLabel("<html><b>" + plan + " · Day " + session.getDayNumber()
+                    + "</b><br>" + session.getResults().size() + " exercises · " + sets + " sets</html>");
+            row.add(details, BorderLayout.CENTER);
+            JButton open = Theme.secondaryButton("View");
+            open.addActionListener(e -> navigator.showHistorySession(session.getSessionId()));
+            row.add(open, BorderLayout.EAST);
+            dayDetails.add(row);
+            dayDetails.add(Box.createVerticalStrut(8));
         }
-        if (count == 0) detail.append("\nNo training recorded.");
-        dayDetails.setText(detail.toString());
-        dayDetails.setCaretPosition(0);
-        viewSession.setEnabled(count > 0);
-    }
-
-    private record SessionChoice(String id, String label) {
-        @Override public String toString() { return label; }
+        dayDetails.revalidate();
+        dayDetails.repaint();
     }
 }
