@@ -11,6 +11,7 @@ import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
@@ -18,10 +19,14 @@ import javax.swing.JTextArea;
 import javax.swing.SwingUtilities;
 import javax.swing.SwingConstants;
 import java.awt.BorderLayout;
+import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
 import java.awt.GridLayout;
+import java.awt.RenderingHints;
 import java.util.Map;
 import java.util.stream.Collectors;
 import java.time.LocalDate;
@@ -65,16 +70,16 @@ public final class CalendarScreen extends ScreenPanel {
         controls.add(navigation, BorderLayout.EAST);
         calendar.add(controls, BorderLayout.NORTH);
         calendar.add(heatmap, BorderLayout.CENTER);
-        JPanel legend = new JPanel(new FlowLayout(FlowLayout.LEFT, 5, 0));
+        JPanel legend = new JPanel();
+        legend.setLayout(new BoxLayout(legend, BoxLayout.X_AXIS));
         legend.setOpaque(false);
         legend.add(body("Fewer sessions"));
+        legend.add(Box.createHorizontalStrut(6));
         for (int level = 0; level < 5; level++) {
-            JLabel swatch = new JLabel("  ");
-            swatch.setOpaque(true);
-            swatch.setBackground(TrainingHeatmap.levelColor(level));
-            swatch.setBorder(BorderFactory.createLineBorder(Theme.BORDER));
-            legend.add(swatch);
+            legend.add(new LegendSwatch(TrainingHeatmap.levelColor(level)));
+            if (level < 4) legend.add(Box.createHorizontalStrut(3));
         }
+        legend.add(Box.createHorizontalStrut(6));
         legend.add(body("More sessions · hover to preview, click to keep a date"));
         calendar.add(legend, BorderLayout.SOUTH);
         calendar.setPreferredSize(new Dimension(0, 340));
@@ -122,10 +127,13 @@ public final class CalendarScreen extends ScreenPanel {
         renderCalendar();
         renderDay();
         RecentTrainingSummary summary = RecentTrainingSummary.from(sessions, LocalDate.now());
-        trainingDaysMetric.setText("<html><b>" + summary.trainingDays() + "</b><br>training days</html>");
-        sessionsMetric.setText("<html><b>" + summary.sessions() + "</b><br>sessions</html>");
-        plansMetric.setText("<html><b>" + summary.planCount() + "</b><br>plans</html>");
-        recentSummary.setText("Compared with the previous 30 days: " + summary.comparisonText());
+        trainingDaysMetric.setText("<html><b>" + summary.trainingDays() + "</b><br>"
+                + plural(summary.trainingDays(), "training day", "training days") + "</html>");
+        sessionsMetric.setText("<html><b>" + summary.sessions() + "</b><br>"
+                + plural(summary.sessions(), "session", "sessions") + "</html>");
+        plansMetric.setText("<html><b>" + summary.planCount() + "</b><br>"
+                + plural(summary.planCount(), "plan", "plans") + "</html>");
+        recentSummary.setText(summary.comparisonText());
         weeklyChart.setSessions(sessions, LocalDate.now());
         scrollToTop();
     }
@@ -143,6 +151,10 @@ public final class CalendarScreen extends ScreenPanel {
         scroll.setBorder(BorderFactory.createEmptyBorder());
         panel.add(scroll, BorderLayout.CENTER);
         return panel;
+    }
+
+    private static String plural(int count, String singular, String pluralForm) {
+        return count == 1 ? singular : pluralForm;
     }
 
     private static JLabel metricLabel() {
@@ -170,10 +182,14 @@ public final class CalendarScreen extends ScreenPanel {
         recentSummary.setEditable(false);
         recentSummary.setLineWrap(true);
         recentSummary.setWrapStyleWord(true);
+        recentSummary.setRows(2);
         recentSummary.setFont(Theme.font(Font.PLAIN, 13));
         recentSummary.setBackground(Theme.SURFACE);
-        content.add(recentSummary, BorderLayout.CENTER);
-        content.add(weeklyChart, BorderLayout.SOUTH);
+        JPanel lower = new JPanel(new BorderLayout(0, 10));
+        lower.setOpaque(false);
+        lower.add(recentSummary, BorderLayout.NORTH);
+        lower.add(weeklyChart, BorderLayout.CENTER);
+        content.add(lower, BorderLayout.CENTER);
         panel.add(content, BorderLayout.CENTER);
         return panel;
     }
@@ -252,5 +268,31 @@ public final class CalendarScreen extends ScreenPanel {
         }
         dayDetails.revalidate();
         dayDetails.repaint();
+    }
+
+    /** Fixed-size square that matches the rounded heatmap cells. */
+    private static final class LegendSwatch extends JComponent {
+        private static final long serialVersionUID = 1L;
+        private final Color color;
+
+        LegendSwatch(Color color) {
+            this.color = color;
+            setPreferredSize(new Dimension(11, 11));
+            setMinimumSize(new Dimension(11, 11));
+            setMaximumSize(new Dimension(11, 11));
+        }
+
+        @Override protected void paintComponent(Graphics graphics) {
+            Graphics2D g = (Graphics2D) graphics.create();
+            try {
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                int size = Math.min(11, Math.min(getWidth(), getHeight()));
+                g.setColor(color);
+                g.fillRoundRect((getWidth() - size) / 2, (getHeight() - size) / 2,
+                        size - 1, size - 1, 3, 3);
+            } finally {
+                g.dispose();
+            }
+        }
     }
 }

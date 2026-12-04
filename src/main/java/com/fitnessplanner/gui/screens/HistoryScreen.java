@@ -306,8 +306,7 @@ public final class HistoryScreen extends ScreenPanel {
                 + "   |   " + dayTitle(session, plan));
         int setCount = session.getResults().stream()
                 .mapToInt(result -> result.getSets().size()).sum();
-        detailId.setText(session.getResults().size() + " exercises  ·  " + setCount
-                + " sets  ·  Session ID: " + session.getSessionId());
+        detailId.setText(session.getResults().size() + " exercises  ·  " + setCount + " sets");
 
         detailList.removeAll();
         for (ExerciseResult result : session.getResults()) {

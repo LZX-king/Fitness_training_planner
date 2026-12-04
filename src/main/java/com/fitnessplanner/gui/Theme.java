@@ -30,7 +30,10 @@ public final class Theme {
     public static final Color SIDEBAR_HOVER = new Color(0x2A3745);
     public static final Color SIDEBAR_TEXT = new Color(0xC7D0DA);
 
-    private static final String FONT_FAMILY = "Segoe UI";
+    // Logical "SansSerif" resolves to Segoe UI on Windows but still gets glyph
+    // fallback, so marks like ✓ / ↗ and Chinese names in plan data render instead
+    // of empty boxes (the physical Segoe UI font has no fallback of its own).
+    private static final String FONT_FAMILY = Font.SANS_SERIF;
 
     private Theme() {
     }
