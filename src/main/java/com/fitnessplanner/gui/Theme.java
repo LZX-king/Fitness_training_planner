@@ -36,7 +36,8 @@ public final class Theme {
     }
 
     public static Font font(int style, int size) {
-        return new Font(FONT_FAMILY, style, size);
+        // Keep headings as designed while lifting small text throughout the GUI.
+        return new Font(FONT_FAMILY, style, size <= 17 ? size + 1 : size);
     }
 
     /** 在设置系统外观之后调用，统一 Swing 默认组件的字体与背景。 */
