@@ -14,6 +14,7 @@ import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.awt.event.MouseMotionAdapter;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.Year;
@@ -34,12 +35,15 @@ final class TrainingHeatmap extends JComponent {
             new Color(0x70B96C), new Color(0x2E7D32), new Color(0x1D5B23)};
 
     private final Consumer<LocalDate> onSelect;
+    private final Consumer<LocalDate> onPreview;
     private Map<LocalDate, Long> counts = Map.of();
     private int year = Year.now().getValue();
     private LocalDate selectedDate = LocalDate.now();
+    private LocalDate hoveredDate;
 
-    TrainingHeatmap(Consumer<LocalDate> onSelect) {
+    TrainingHeatmap(Consumer<LocalDate> onSelect, Consumer<LocalDate> onPreview) {
         this.onSelect = onSelect;
+        this.onPreview = onPreview;
         setPreferredSize(new Dimension(760, 218));
         setToolTipText(" ");
         ToolTipManager.sharedInstance().registerComponent(this);
@@ -47,6 +51,12 @@ final class TrainingHeatmap extends JComponent {
             @Override public void mouseClicked(MouseEvent event) {
                 LocalDate date = dateAt(event.getX(), event.getY());
                 if (date != null) onSelect.accept(date);
+            }
+            @Override public void mouseExited(MouseEvent event) { preview(null); }
+        });
+        addMouseMotionListener(new MouseMotionAdapter() {
+            @Override public void mouseMoved(MouseEvent event) {
+                preview(dateAt(event.getX(), event.getY()));
             }
         });
     }
@@ -60,6 +70,13 @@ final class TrainingHeatmap extends JComponent {
 
     static Color levelColor(int level) {
         return LEVELS[Math.max(0, Math.min(level, LEVELS.length - 1))];
+    }
+
+    private void preview(LocalDate date) {
+        if (java.util.Objects.equals(hoveredDate, date)) return;
+        hoveredDate = date;
+        onPreview.accept(date);
+        repaint();
     }
 
     @Override public String getToolTipText(MouseEvent event) {
@@ -100,8 +117,10 @@ final class TrainingHeatmap extends JComponent {
                 long count = counts.getOrDefault(date, 0L);
                 g.setColor(levelColor((int) Math.min(count, LEVELS.length - 1)));
                 g.fillRoundRect(cell.x, cell.y, cell.width, cell.height, 3, 3);
-                if (date.equals(selectedDate) || date.equals(LocalDate.now())) {
-                    g.setColor(date.equals(selectedDate) ? Theme.TEXT : Theme.ACCENT);
+                if (date.equals(hoveredDate) || date.equals(selectedDate)
+                        || date.equals(LocalDate.now())) {
+                    g.setColor(date.equals(hoveredDate) ? Theme.TEXT
+                            : date.equals(selectedDate) ? Theme.ACCENT : Theme.MUTED);
                     g.drawRoundRect(cell.x, cell.y, cell.width - 1, cell.height - 1, 3, 3);
                 }
             }

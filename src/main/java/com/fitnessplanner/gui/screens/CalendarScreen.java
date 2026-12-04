@@ -32,7 +32,7 @@ public final class CalendarScreen extends ScreenPanel {
     private static final long serialVersionUID = 1L;
     private final AppContext context;
     private final JLabel yearLabel = sectionTitle("");
-    private final TrainingHeatmap heatmap = new TrainingHeatmap(this::selectDate);
+    private final TrainingHeatmap heatmap = new TrainingHeatmap(this::selectDate, this::previewDate);
     private final JPanel dayDetails = new JPanel();
     private final JTextArea recentSummary = new JTextArea();
     private final JLabel trainingDaysMetric = metricLabel();
@@ -41,6 +41,7 @@ public final class CalendarScreen extends ScreenPanel {
     private JScrollPane pageScroll;
     private int year = LocalDate.now().getYear();
     private LocalDate selectedDate = LocalDate.now();
+    private LocalDate hoveredDate;
     private List<TrainingSession> sessions = List.of();
 
     public CalendarScreen(AppContext context, ScreenNavigator navigator) {
@@ -73,7 +74,7 @@ public final class CalendarScreen extends ScreenPanel {
             swatch.setBorder(BorderFactory.createLineBorder(Theme.BORDER));
             legend.add(swatch);
         }
-        legend.add(body("More sessions · click a day for details"));
+        legend.add(body("More sessions · hover to preview, click to keep a date"));
         calendar.add(legend, BorderLayout.SOUTH);
         calendar.setPreferredSize(new Dimension(0, 300));
 
@@ -164,6 +165,7 @@ public final class CalendarScreen extends ScreenPanel {
 
     private void changeYear(int offset) {
         year += offset;
+        hoveredDate = null;
         selectedDate = sessions.stream().map(TrainingSession::getDate)
                 .filter(date -> date.getYear() == year)
                 .max(LocalDate::compareTo).orElse(LocalDate.of(year, 1, 1));
@@ -187,15 +189,23 @@ public final class CalendarScreen extends ScreenPanel {
 
     private void selectDate(LocalDate date) {
         selectedDate = date;
+        hoveredDate = null;
         renderCalendar();
+        renderDay();
+    }
+
+    private void previewDate(LocalDate date) {
+        hoveredDate = date;
         renderDay();
     }
 
     private void renderDay() {
         dayDetails.removeAll();
+        LocalDate date = hoveredDate != null ? hoveredDate : selectedDate;
         List<TrainingSession> onDate = sessions.stream()
-                .filter(session -> session.getDate().equals(selectedDate)).toList();
-        JLabel heading = sectionTitle(selectedDate + " · " + onDate.size()
+                .filter(session -> session.getDate().equals(date)).toList();
+        JLabel heading = sectionTitle(date + (hoveredDate != null ? " · Preview" : "")
+                + " · " + onDate.size()
                 + (onDate.size() == 1 ? " session" : " sessions"));
         heading.setAlignmentX(LEFT_ALIGNMENT);
         dayDetails.add(heading);
