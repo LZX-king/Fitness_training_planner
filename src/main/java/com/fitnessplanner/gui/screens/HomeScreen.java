@@ -16,7 +16,6 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.BorderFactory;
-import javax.swing.JProgressBar;
 import javax.swing.SwingUtilities;
 import javax.swing.Scrollable;
 import javax.swing.JTextArea;
@@ -50,11 +49,11 @@ public final class HomeScreen extends ScreenPanel {
     private final JLabel planSchedule = new JLabel();
     private final JLabel totalSessions = new JLabel();
     private final JLabel weeklyProgress = new JLabel();
-    private final JProgressBar weeklyBar = new JProgressBar(0, 100);
+    private final SegmentedProgressBar weeklyBar = new SegmentedProgressBar();
     private final JPanel dayChoices = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
     private final JPanel exerciseList = new WidthTrackingPanel();
     private final JLabel checklistStatus = new JLabel();
-    private final JProgressBar checklistBar = new JProgressBar(0, 100);
+    private final SegmentedProgressBar checklistBar = new SegmentedProgressBar();
     private final JButton recordDayButton = Theme.primaryButton("Record this training day  →");
     private JScrollPane exerciseScroll;
     private int selectedDayNumber = 1;
@@ -149,21 +148,23 @@ public final class HomeScreen extends ScreenPanel {
         exerciseScroll.getViewport().setBackground(Theme.SURFACE);
         exerciseScroll.getVerticalScrollBar().setUnitIncrement(16);
         card.add(exerciseScroll, BorderLayout.CENTER);
-        JPanel footer = new JPanel(new BorderLayout(0, 10));
+        JPanel footer = new JPanel();
         footer.setOpaque(false);
+        footer.setLayout(new BoxLayout(footer, BoxLayout.Y_AXIS));
         checklistStatus.setFont(Theme.font(Font.BOLD, 13));
         checklistStatus.setForeground(Theme.TEXT);
-        footer.add(checklistStatus, BorderLayout.NORTH);
-        checklistBar.setStringPainted(false);
-        checklistBar.setForeground(Theme.ACCENT);
-        checklistBar.setBackground(Theme.BACKGROUND);
-        checklistBar.setPreferredSize(new Dimension(0, 8));
-        footer.add(checklistBar, BorderLayout.CENTER);
+        checklistStatus.setAlignmentX(LEFT_ALIGNMENT);
+        checklistBar.setAlignmentX(LEFT_ALIGNMENT);
+        footer.add(checklistStatus);
+        footer.add(Box.createVerticalStrut(10));
+        footer.add(checklistBar);
+        footer.add(Box.createVerticalStrut(14));
         recordDayButton.addActionListener(e -> navigator.showLogDay(selectedDayNumber));
         JPanel actionRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
         actionRow.setOpaque(false);
         actionRow.add(recordDayButton);
-        footer.add(actionRow, BorderLayout.SOUTH);
+        actionRow.setAlignmentX(LEFT_ALIGNMENT);
+        footer.add(actionRow);
         card.add(footer, BorderLayout.SOUTH);
         return card;
     }
@@ -182,17 +183,13 @@ public final class HomeScreen extends ScreenPanel {
         weeklyProgress.setFont(Theme.font(Font.PLAIN, 13));
         weeklyProgress.setForeground(Theme.MUTED);
         weeklyProgress.setAlignmentX(LEFT_ALIGNMENT);
-        weeklyBar.setStringPainted(false);
-        weeklyBar.setForeground(Theme.ACCENT);
-        weeklyBar.setBackground(Theme.BACKGROUND);
-        weeklyBar.setMaximumSize(new Dimension(Integer.MAX_VALUE, 14));
         weeklyBar.setAlignmentX(LEFT_ALIGNMENT);
         info.add(totalSessions);
         info.add(Box.createVerticalStrut(4));
         info.add(caption);
         info.add(Box.createVerticalStrut(10));
         info.add(weeklyProgress);
-        info.add(Box.createVerticalStrut(10));
+        info.add(Box.createVerticalStrut(14));
         info.add(weeklyBar);
         card.add(info, BorderLayout.CENTER);
         JButton record = Theme.secondaryButton("Choose another training day");
@@ -256,7 +253,7 @@ public final class HomeScreen extends ScreenPanel {
                 .findFirst().orElse(null);
         if (currentPlan == null || day == null) {
             checklistStatus.setText("Choose a plan to see its exercises.");
-            checklistBar.setValue(0);
+            checklistBar.setProgress(0, 0);
             recordDayButton.setEnabled(false);
             exerciseList.revalidate();
             exerciseList.repaint();
@@ -325,8 +322,7 @@ public final class HomeScreen extends ScreenPanel {
         }
         checklistStatus.setText(day.getTitle() + "   ·   " + completed.size() + " of "
                 + day.getExercises().size() + " exercises done");
-        checklistBar.setValue(day.getExercises().isEmpty() ? 0
-                : completed.size() * 100 / day.getExercises().size());
+        checklistBar.setProgress(completed.size(), day.getExercises().size());
         exerciseList.revalidate();
         exerciseList.repaint();
         SwingUtilities.invokeLater(() -> exerciseScroll.getVerticalScrollBar().setValue(scrollPosition));
@@ -336,7 +332,7 @@ public final class HomeScreen extends ScreenPanel {
         totalSessions.setText(String.valueOf(sessions.size()));
         if (currentPlan == null) {
             weeklyProgress.setText("Choose a plan to track this week's training days.");
-            weeklyBar.setValue(0);
+            weeklyBar.setProgress(0, 0);
             return;
         }
         Optional<TrainingSession> currentPlanSession = sessions.stream()
@@ -347,7 +343,7 @@ public final class HomeScreen extends ScreenPanel {
                 .completedDays()).orElse(0);
         weeklyProgress.setText("This week (Mon-Sun): " + completedDays + " / "
                 + currentPlan.getDaysPerWeek() + " training days for current plan");
-        weeklyBar.setValue(Math.min(100, completedDays * 100 / currentPlan.getDaysPerWeek()));
+        weeklyBar.setProgress(completedDays, currentPlan.getDaysPerWeek());
     }
 
     private static final class WidthTrackingPanel extends JPanel implements Scrollable {
