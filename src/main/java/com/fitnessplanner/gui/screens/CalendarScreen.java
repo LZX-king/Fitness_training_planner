@@ -35,6 +35,7 @@ public final class CalendarScreen extends ScreenPanel {
     private final TrainingHeatmap heatmap = new TrainingHeatmap(this::selectDate, this::previewDate);
     private final JPanel dayDetails = new JPanel();
     private final JTextArea recentSummary = new JTextArea();
+    private final WeeklyActivityChart weeklyChart = new WeeklyActivityChart();
     private final JLabel trainingDaysMetric = metricLabel();
     private final JLabel sessionsMetric = metricLabel();
     private final JLabel plansMetric = metricLabel();
@@ -76,11 +77,11 @@ public final class CalendarScreen extends ScreenPanel {
         }
         legend.add(body("More sessions · hover to preview, click to keep a date"));
         calendar.add(legend, BorderLayout.SOUTH);
-        calendar.setPreferredSize(new Dimension(0, 300));
+        calendar.setPreferredSize(new Dimension(0, 340));
 
         JPanel lower = new JPanel(new GridLayout(1, 2, 16, 0));
         lower.setOpaque(false);
-        lower.setPreferredSize(new Dimension(0, 260));
+        lower.setPreferredSize(new Dimension(0, 360));
         JPanel selectedCard = card();
         selectedCard.add(sectionTitle("Selected date"), BorderLayout.NORTH);
         dayDetails.setOpaque(false);
@@ -91,14 +92,26 @@ public final class CalendarScreen extends ScreenPanel {
         selectedCard.add(dayScroll, BorderLayout.CENTER);
         lower.add(selectedCard);
         lower.add(summaryCard());
-        JPanel page = new JPanel(new BorderLayout(0, 16));
+        ViewportWidthPanel page = new ViewportWidthPanel();
+        page.setFillViewportHeight(true);
+        page.setLayout(new BorderLayout(0, 16));
         page.setOpaque(false);
-        page.setPreferredSize(new Dimension(800, 576));
         page.add(calendar, BorderLayout.NORTH);
         page.add(lower, BorderLayout.CENTER);
         pageScroll = new JScrollPane(page);
+        pageScroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
         pageScroll.setBorder(BorderFactory.createEmptyBorder());
         pageScroll.getVerticalScrollBar().setUnitIncrement(18);
+        pageScroll.getViewport().addComponentListener(new java.awt.event.ComponentAdapter() {
+            @Override public void componentResized(java.awt.event.ComponentEvent event) {
+                int available = pageScroll.getViewport().getHeight();
+                int desired = Math.max(340, Math.min(470, available * 42 / 100));
+                if (calendar.getPreferredSize().height != desired) {
+                    calendar.setPreferredSize(new Dimension(0, desired));
+                    page.revalidate();
+                }
+            }
+        });
         add(pageScroll, BorderLayout.CENTER);
     }
 
@@ -113,6 +126,7 @@ public final class CalendarScreen extends ScreenPanel {
         sessionsMetric.setText("<html><b>" + summary.sessions() + "</b><br>sessions</html>");
         plansMetric.setText("<html><b>" + summary.planCount() + "</b><br>plans</html>");
         recentSummary.setText("Compared with the previous 30 days: " + summary.comparisonText());
+        weeklyChart.setSessions(sessions, LocalDate.now());
         scrollToTop();
     }
 
@@ -159,6 +173,7 @@ public final class CalendarScreen extends ScreenPanel {
         recentSummary.setFont(Theme.font(Font.PLAIN, 13));
         recentSummary.setBackground(Theme.SURFACE);
         content.add(recentSummary, BorderLayout.CENTER);
+        content.add(weeklyChart, BorderLayout.SOUTH);
         panel.add(content, BorderLayout.CENTER);
         return panel;
     }

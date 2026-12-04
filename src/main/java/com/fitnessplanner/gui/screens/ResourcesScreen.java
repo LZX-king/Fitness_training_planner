@@ -87,10 +87,12 @@ public final class ResourcesScreen extends ScreenPanel {
         stack.add(recommendationList);
         stack.add(Box.createVerticalStrut(8));
         stack.add(status);
-        JPanel page = new JPanel(new BorderLayout());
+        JPanel page = new ViewportWidthPanel();
+        page.setLayout(new BorderLayout());
         page.setOpaque(false);
         page.add(stack, BorderLayout.NORTH);
         JScrollPane scroll = new JScrollPane(page);
+        scroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
         scroll.setBorder(BorderFactory.createEmptyBorder());
         scroll.getViewport().setBackground(Theme.BACKGROUND);
         scroll.getVerticalScrollBar().setUnitIncrement(18);

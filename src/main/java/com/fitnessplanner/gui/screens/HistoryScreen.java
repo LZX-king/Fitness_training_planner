@@ -57,7 +57,7 @@ public final class HistoryScreen extends ScreenPanel {
     };
     private final JTable sessionTable = new JTable(sessionModel);
 
-    private final JPanel detailList = new JPanel();
+    private final JPanel detailList = new ViewportWidthPanel();
     private final JLabel detailTitle = new JLabel("Select a session to see its exercises.");
     private final JLabel detailId = new JLabel(" ");
     private final JLabel resultCount = new JLabel();
@@ -115,6 +115,7 @@ public final class HistoryScreen extends ScreenPanel {
         card.add(header, BorderLayout.NORTH);
         sessionTable.setRowHeight(38);
         sessionTable.setFillsViewportHeight(true);
+        sessionTable.setAutoResizeMode(JTable.AUTO_RESIZE_ALL_COLUMNS);
         sessionTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         sessionTable.setShowGrid(false);
         sessionTable.setIntercellSpacing(new Dimension(0, 1));
@@ -160,6 +161,7 @@ public final class HistoryScreen extends ScreenPanel {
         detailList.setBackground(Theme.SURFACE);
         detailList.setLayout(new BoxLayout(detailList, BoxLayout.Y_AXIS));
         JScrollPane scroll = new JScrollPane(detailList);
+        scroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
         scroll.setBorder(BorderFactory.createEmptyBorder());
         scroll.getViewport().setBackground(Theme.SURFACE);
         scroll.getVerticalScrollBar().setUnitIncrement(16);

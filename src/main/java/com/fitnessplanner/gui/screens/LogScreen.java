@@ -493,8 +493,11 @@ public final class LogScreen extends ScreenPanel {
             panel.add(title, BorderLayout.NORTH);
             setRows.setOpaque(false);
             setRows.setLayout(new BoxLayout(setRows, BoxLayout.Y_AXIS));
-            panel.add(setRows, BorderLayout.CENTER);
-            panel.add(feelingPicker, BorderLayout.EAST);
+            JPanel inputs = new JPanel(new FlowLayout(FlowLayout.LEFT, 28, 0));
+            inputs.setOpaque(false);
+            inputs.add(setRows);
+            inputs.add(feelingPicker);
+            panel.add(inputs, BorderLayout.CENTER);
             JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
             actions.setOpaque(false);
             JButton add = Theme.secondaryButton("+ Add set");

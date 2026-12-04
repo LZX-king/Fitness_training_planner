@@ -74,13 +74,17 @@ public final class HomeScreen extends ScreenPanel {
         left.add(planCard, BorderLayout.NORTH);
         left.add(buildActivityCard(), BorderLayout.CENTER);
 
-        JPanel dashboard = new WidthTrackingPanel();
+        JPanel dashboard = new JPanel();
         dashboard.setLayout(new GridLayout(1, 2, 18, 0));
         dashboard.setOpaque(false);
-        dashboard.setPreferredSize(new Dimension(0, 740));
+        dashboard.setPreferredSize(new Dimension(0, 700));
         dashboard.add(left);
         dashboard.add(buildChecklistCard());
-        JScrollPane scroll = new JScrollPane(dashboard);
+        JPanel page = new WidthTrackingPanel();
+        page.setLayout(new BorderLayout());
+        page.setOpaque(false);
+        page.add(dashboard, BorderLayout.NORTH);
+        JScrollPane scroll = new JScrollPane(page);
         scroll.setBorder(BorderFactory.createEmptyBorder());
         scroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
         scroll.getVerticalScrollBar().setUnitIncrement(18);
@@ -341,8 +345,8 @@ public final class HomeScreen extends ScreenPanel {
         int completedDays = currentPlanSession.map(session -> context.getFeedbackService()
                 .summarizeWeek(session, sessions, currentPlan.getDaysPerWeek(), LocalDate.now())
                 .completedDays()).orElse(0);
-        weeklyProgress.setText("This week (Mon-Sun): " + completedDays + " / "
-                + currentPlan.getDaysPerWeek() + " training days for current plan");
+        weeklyProgress.setText("This week: " + completedDays + " / "
+                + currentPlan.getDaysPerWeek() + " training days");
         weeklyBar.setProgress(completedDays, currentPlan.getDaysPerWeek());
     }
 

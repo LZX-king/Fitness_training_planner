@@ -51,7 +51,7 @@ public class HomeScreenProgressTest {
         });
         assertTrue(label.get(), label.get().contains("1 of " + pf01.getDays().get(0).getExercises().size()
                 + " exercises done"));
-        assertTrue(weekly.get(), weekly.get().contains("1 / 3 training days for current plan"));
+        assertTrue(weekly.get(), weekly.get().contains("1 / 3 training days"));
 
         selections.save(SelectedPlan.now(plans.findById("PF02").orElseThrow(), "Tester"));
         SwingUtilities.invokeAndWait(() -> {
@@ -63,7 +63,7 @@ public class HomeScreenProgressTest {
             weekly.set(findWeeklyLabel(screen));
         });
         assertTrue(label.get(), label.get().contains("0 of "));
-        assertTrue(weekly.get(), weekly.get().contains("0 / 3 training days for current plan"));
+        assertTrue(weekly.get(), weekly.get().contains("0 / 3 training days"));
     }
 
     private static String findChecklistLabel(Container root) {

@@ -44,7 +44,7 @@ final class TrainingHeatmap extends JComponent {
     TrainingHeatmap(Consumer<LocalDate> onSelect, Consumer<LocalDate> onPreview) {
         this.onSelect = onSelect;
         this.onPreview = onPreview;
-        setPreferredSize(new Dimension(760, 218));
+        setPreferredSize(new Dimension(760, 260));
         setToolTipText(" ");
         ToolTipManager.sharedInstance().registerComponent(this);
         addMouseListener(new MouseAdapter() {
@@ -147,7 +147,9 @@ final class TrainingHeatmap extends JComponent {
     private int cellX(int column) { return LEFT + column * (cellSize() + GAP); }
     private int cellY(int row) { return TOP + row * (cellSize() + GAP); }
     private int cellSize() {
-        return Math.max(8, Math.min(17, (getWidth() - LEFT - 12) / weekCount() - GAP));
+        return Math.max(8, Math.min(30, Math.min(
+                (getWidth() - LEFT - 12) / weekCount() - GAP,
+                (getHeight() - TOP - 8) / 7 - GAP)));
     }
     private int weekIndex(LocalDate date) {
         return (int) java.time.temporal.ChronoUnit.WEEKS.between(firstVisibleDate(),
