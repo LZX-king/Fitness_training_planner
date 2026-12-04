@@ -315,7 +315,7 @@ public final class HistoryScreen extends ScreenPanel {
                     BorderFactory.createLineBorder(Theme.BORDER),
                     BorderFactory.createEmptyBorder(11, 13, 11, 13)));
             item.setAlignmentX(LEFT_ALIGNMENT);
-            item.setMaximumSize(new Dimension(Integer.MAX_VALUE, 90));
+            item.setMaximumSize(new Dimension(Integer.MAX_VALUE, 120));
             JLabel name = new JLabel(result.getExerciseName());
             name.setFont(Theme.font(Font.BOLD, 14));
             name.setForeground(Theme.TEXT);
@@ -332,6 +332,13 @@ public final class HistoryScreen extends ScreenPanel {
             values.setFont(Theme.font(Font.PLAIN, 12));
             values.setForeground(Theme.MUTED);
             item.add(values, BorderLayout.CENTER);
+            if (result.getFeeling() != null) {
+                JLabel feeling = new JLabel("Feeling: " + result.getFeeling().label(),
+                        ExerciseFeelingPicker.icon(result.getFeeling()), JLabel.LEFT);
+                feeling.setFont(Theme.font(Font.PLAIN, 12));
+                feeling.setForeground(Theme.MUTED);
+                item.add(feeling, BorderLayout.SOUTH);
+            }
             detailList.add(item);
             detailList.add(Box.createVerticalStrut(8));
         }

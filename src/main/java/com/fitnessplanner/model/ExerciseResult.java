@@ -10,8 +10,14 @@ public final class ExerciseResult {
     private final String exerciseName;
     private final String unit;
     private final List<SetResult> sets;
+    private final ExerciseFeeling feeling;
 
     public ExerciseResult(String exerciseId, String exerciseName, String unit, List<SetResult> sets) {
+        this(exerciseId, exerciseName, unit, sets, null);
+    }
+
+    public ExerciseResult(String exerciseId, String exerciseName, String unit, List<SetResult> sets,
+                          ExerciseFeeling feeling) {
         if (exerciseId == null || exerciseId.isBlank()
                 || exerciseName == null || exerciseName.isBlank()
                 || unit == null || unit.isBlank()
@@ -27,10 +33,12 @@ public final class ExerciseResult {
         this.exerciseName = exerciseName.trim();
         this.unit = unit.trim();
         this.sets = List.copyOf(sets);
+        this.feeling = feeling;
     }
 
     public String getExerciseId() { return exerciseId; }
     public String getExerciseName() { return exerciseName; }
     public String getUnit() { return unit; }
     public List<SetResult> getSets() { return sets; }
+    public ExerciseFeeling getFeeling() { return feeling; }
 }

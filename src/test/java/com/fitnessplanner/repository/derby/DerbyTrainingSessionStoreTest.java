@@ -2,11 +2,13 @@ package com.fitnessplanner.repository.derby;
 
 import com.fitnessplanner.exception.PlanDataException;
 import com.fitnessplanner.model.ExerciseResult;
+import com.fitnessplanner.model.ExerciseFeeling;
 import com.fitnessplanner.model.SetResult;
 import com.fitnessplanner.model.TrainingSession;
 import org.junit.Test;
 
 import java.nio.file.Files;
+import java.sql.DriverManager;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -27,6 +29,7 @@ public class DerbyTrainingSessionStoreTest {
         assertEquals(List.of(12, 10), saved.getResults().getFirst().getSets()
                 .stream().map(SetResult::getActualAmount).toList());
         assertEquals("seconds", saved.getResults().getLast().getUnit());
+        assertNull(saved.getResults().getFirst().getFeeling());
 
         reopened.save(new TrainingSession(original.getSessionId(), original.getDate(), "PF01", 1,
                 List.of(exercise("Z", "Squat", "reps", 8))));
@@ -35,6 +38,53 @@ public class DerbyTrainingSessionStoreTest {
         assertEquals(1, corrected.getResults().size());
         assertEquals(1, corrected.getResults().getFirst().getSets().size());
         assertEquals(8, corrected.getResults().getFirst().getSets().getFirst().getActualAmount());
+    }
+
+    @Test
+    public void feelingSurvivesReopenAndCorrection() throws Exception {
+        var path = Files.createTempDirectory("training-feeling-").resolve("db");
+        var store = new DerbyTrainingSessionStore(path);
+        var first = new ExerciseResult("E1", "Squat", "reps", List.of(new SetResult(1, 12)),
+                ExerciseFeeling.CHALLENGING);
+        var session = TrainingSession.create(LocalDate.of(2026, 12, 1), "PF01", 1,
+                List.of(first));
+        store.save(session);
+        assertEquals(ExerciseFeeling.CHALLENGING,
+                new DerbyTrainingSessionStore(path).findById(session.getSessionId())
+                        .orElseThrow().getResults().getFirst().getFeeling());
+        var corrected = new TrainingSession(session.getSessionId(), session.getDate(), "PF01", 1,
+                List.of(new ExerciseResult("E1", "Squat", "reps", List.of(new SetResult(1, 8)),
+                        ExerciseFeeling.VERY_HARD)));
+        store.save(corrected);
+        assertEquals(ExerciseFeeling.VERY_HARD,
+                new DerbyTrainingSessionStore(path).findById(session.getSessionId())
+                        .orElseThrow().getResults().getFirst().getFeeling());
+    }
+
+    @Test
+    public void anExistingDatabaseGetsTheOptionalFeelingTable() throws Exception {
+        var path = Files.createTempDirectory("old-training-db-").resolve("db");
+        try (var connection = DriverManager.getConnection("jdbc:derby:" + path + ";create=true");
+             var statement = connection.createStatement()) {
+            statement.executeUpdate("CREATE TABLE training_session (session_id VARCHAR(128) "
+                    + "PRIMARY KEY, training_date DATE NOT NULL, plan_id VARCHAR(128) "
+                    + "NOT NULL, day_number INTEGER NOT NULL)");
+            statement.executeUpdate("CREATE TABLE training_set (session_id VARCHAR(128) "
+                    + "NOT NULL REFERENCES training_session ON DELETE CASCADE, exercise_order "
+                    + "INTEGER NOT NULL, exercise_id VARCHAR(128) NOT NULL, exercise_name "
+                    + "VARCHAR(512) NOT NULL, unit VARCHAR(128) NOT NULL, set_number INTEGER "
+                    + "NOT NULL, actual_amount INTEGER NOT NULL, PRIMARY KEY "
+                    + "(session_id, exercise_order, set_number))");
+        }
+        var store = new DerbyTrainingSessionStore(path);
+        var result = new ExerciseResult("E1", "Squat", "reps", List.of(new SetResult(1, 12)),
+                ExerciseFeeling.EASY);
+        var session = TrainingSession.create(LocalDate.of(2026, 12, 1), "PF01", 1,
+                List.of(result));
+        store.save(session);
+        assertEquals(ExerciseFeeling.EASY,
+                store.findById(session.getSessionId()).orElseThrow()
+                        .getResults().getFirst().getFeeling());
     }
 
     @Test

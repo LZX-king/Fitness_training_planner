@@ -4,6 +4,7 @@ import com.fitnessplanner.exception.InvalidInputException;
 import com.fitnessplanner.exception.PlanDataException;
 import com.fitnessplanner.model.Exercise;
 import com.fitnessplanner.model.ExerciseResult;
+import com.fitnessplanner.model.ExerciseFeeling;
 import com.fitnessplanner.model.PlanDay;
 import com.fitnessplanner.model.SelectedPlan;
 import com.fitnessplanner.model.SetResult;
@@ -72,9 +73,16 @@ public class TrainingLogService {
      */
     public TrainingSession recordSession(LocalDate date, int dayNumber,
                                          Map<Integer, List<Integer>> actualSetsByExerciseNumber) {
+        return recordSession(date, dayNumber, actualSetsByExerciseNumber, Map.of());
+    }
+
+    public TrainingSession recordSession(LocalDate date, int dayNumber,
+                                         Map<Integer, List<Integer>> actualSetsByExerciseNumber,
+                                         Map<Integer, ExerciseFeeling> feelingsByExerciseNumber) {
         requireRecordableDate(date);
         TrainingPlan plan = getSelectedPlan();
-        List<ExerciseResult> results = buildResults(plan, dayNumber, actualSetsByExerciseNumber);
+        List<ExerciseResult> results = buildResults(plan, dayNumber, actualSetsByExerciseNumber,
+                feelingsByExerciseNumber);
         TrainingSession session = TrainingSession.create(date, plan.getId(), dayNumber, results);
         sessionStore.save(session);
         return session;
@@ -106,9 +114,28 @@ public class TrainingLogService {
     public TrainingSession correctSession(String sessionId, LocalDate date, int dayNumber,
                                           Map<Integer, List<Integer>> actualSetsByExerciseNumber) {
         TrainingSession original = findSession(sessionId);
+        PlanDay day = findDay(planOf(original), dayNumber);
+        Map<Integer, ExerciseFeeling> previousFeelings = new java.util.HashMap<>();
+        for (int index = 0; index < day.getExercises().size(); index++) {
+            int exerciseNumber = index + 1;
+            String exerciseId = day.getExercises().get(index).getExerciseId();
+            original.getResults().stream()
+                    .filter(result -> result.getExerciseId().equals(exerciseId)
+                            && result.getFeeling() != null)
+                    .findFirst().ifPresent(result -> previousFeelings.put(exerciseNumber, result.getFeeling()));
+        }
+        return correctSession(sessionId, date, dayNumber, actualSetsByExerciseNumber,
+                previousFeelings);
+    }
+
+    public TrainingSession correctSession(String sessionId, LocalDate date, int dayNumber,
+                                          Map<Integer, List<Integer>> actualSetsByExerciseNumber,
+                                          Map<Integer, ExerciseFeeling> feelingsByExerciseNumber) {
+        TrainingSession original = findSession(sessionId);
         requireRecordableDate(date);
         TrainingPlan plan = planOf(original);
-        List<ExerciseResult> results = buildResults(plan, dayNumber, actualSetsByExerciseNumber);
+        List<ExerciseResult> results = buildResults(plan, dayNumber, actualSetsByExerciseNumber,
+                feelingsByExerciseNumber);
         TrainingSession corrected = new TrainingSession(original.getSessionId(), date,
                 original.getPlanId(), dayNumber, results);
         sessionStore.save(corrected);
@@ -139,7 +166,8 @@ public class TrainingLogService {
 
     /** 校验日期并建立动作结果；全部通过后才由调用方创建并保存记录。 */
     private List<ExerciseResult> buildResults(TrainingPlan plan, int dayNumber,
-                                              Map<Integer, List<Integer>> actualSetsByExerciseNumber) {
+                                              Map<Integer, List<Integer>> actualSetsByExerciseNumber,
+                                              Map<Integer, ExerciseFeeling> feelingsByExerciseNumber) {
         if (actualSetsByExerciseNumber == null || actualSetsByExerciseNumber.isEmpty()) {
             throw new InvalidInputException("A training session needs at least one exercise.");
         }
@@ -160,7 +188,9 @@ public class TrainingLogService {
                 sets.add(new SetResult(i + 1, amounts.get(i)));
             }
             results.add(new ExerciseResult(exercise.getExerciseId(),
-                    exercise.getName(), exercise.getUnit(), sets));
+                    exercise.getName(), exercise.getUnit(), sets,
+                    feelingsByExerciseNumber == null ? null
+                            : feelingsByExerciseNumber.get(exerciseNumber)));
         }
         return results;
     }

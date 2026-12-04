@@ -4,6 +4,7 @@ import com.fitnessplanner.exception.InvalidInputException;
 import com.fitnessplanner.exception.PlanDataException;
 import com.fitnessplanner.gui.Theme;
 import com.fitnessplanner.model.Exercise;
+import com.fitnessplanner.model.ExerciseFeeling;
 import com.fitnessplanner.model.ExerciseResult;
 import com.fitnessplanner.model.PlanDay;
 import com.fitnessplanner.model.SetResult;
@@ -31,6 +32,7 @@ final class SessionCorrectionDialog extends JDialog {
     private final JPanel exerciseList = new JPanel();
     private final List<ExerciseRow> exerciseRows = new ArrayList<>();
     private final Map<Integer, List<List<String>>> drafts = new LinkedHashMap<>();
+    private final Map<Integer, Map<String, ExerciseFeeling>> feelingDrafts = new LinkedHashMap<>();
     private int loadedDayNumber;
     private final JLabel message = new JLabel("Edit actual amounts one set at a time.");
 
@@ -90,20 +92,28 @@ final class SessionCorrectionDialog extends JDialog {
     }
 
     private void loadDay() {
-        if (loadedDayNumber != 0) drafts.put(loadedDayNumber, snapshot());
+        if (loadedDayNumber != 0) {
+            drafts.put(loadedDayNumber, snapshot());
+            feelingDrafts.put(loadedDayNumber, snapshotFeelings());
+        }
         exerciseList.removeAll();
         exerciseRows.clear();
         PlanDay day = (PlanDay) dayBox.getSelectedItem();
         if (day == null) return;
         loadedDayNumber = day.getDayNumber();
         List<List<String>> saved = drafts.get(loadedDayNumber);
+        Map<String, ExerciseFeeling> savedFeelings = feelingDrafts.get(loadedDayNumber);
         for (int i = 0; i < day.getExercises().size(); i++) {
             Exercise exercise = day.getExercises().get(i);
             ExerciseRow row = new ExerciseRow(exercise, i + 1);
             exerciseRows.add(row);
             exerciseList.add(row.panel);
             exerciseList.add(Box.createVerticalStrut(8));
-            if (saved != null && i < saved.size()) row.restore(saved.get(i));
+            if (saved != null && i < saved.size()) {
+                row.restore(saved.get(i));
+                row.feelingPicker.select(savedFeelings == null ? null
+                        : savedFeelings.get(exercise.getExerciseId()));
+            }
             else if (loadedDayNumber == original.getDayNumber()) {
                 for (ExerciseResult result : original.getResults()) {
                     if (exercise.getExerciseId().equals(result.getExerciseId())) {
@@ -111,6 +121,7 @@ final class SessionCorrectionDialog extends JDialog {
                         for (SetResult set : result.getSets())
                             amounts.add(Integer.toString(set.getActualAmount()));
                         row.restore(amounts);
+                        row.feelingPicker.select(result.getFeeling());
                         break;
                     }
                 }
@@ -126,6 +137,16 @@ final class SessionCorrectionDialog extends JDialog {
         return values;
     }
 
+    private Map<String, ExerciseFeeling> snapshotFeelings() {
+        Map<String, ExerciseFeeling> values = new LinkedHashMap<>();
+        for (ExerciseRow row : exerciseRows) {
+            if (row.feelingPicker.selected() != null) {
+                values.put(row.exercise.getExerciseId(), row.feelingPicker.selected());
+            }
+        }
+        return values;
+    }
+
     private void save() {
         try {
             dateSpinner.commitEdit();
@@ -134,11 +155,16 @@ final class SessionCorrectionDialog extends JDialog {
             PlanDay day = (PlanDay) dayBox.getSelectedItem();
             if (day == null) throw new InvalidInputException("Choose a training day.");
             Map<Integer, List<Integer>> sets = new LinkedHashMap<>();
+            Map<Integer, ExerciseFeeling> feelings = new LinkedHashMap<>();
             for (int i = 0; i < exerciseRows.size(); i++) {
                 List<Integer> amounts = exerciseRows.get(i).readValues();
-                if (!amounts.isEmpty()) sets.put(i + 1, amounts);
+                if (!amounts.isEmpty()) {
+                    sets.put(i + 1, amounts);
+                    ExerciseFeeling feeling = exerciseRows.get(i).feelingPicker.selected();
+                    if (feeling != null) feelings.put(i + 1, feeling);
+                }
             }
-            service.correctSession(original.getSessionId(), date, day.getDayNumber(), sets);
+            service.correctSession(original.getSessionId(), date, day.getDayNumber(), sets, feelings);
             dispose();
             afterSave.run();
         } catch (java.text.ParseException e) {
@@ -155,6 +181,7 @@ final class SessionCorrectionDialog extends JDialog {
         private final JPanel panel = new JPanel(new BorderLayout(0, 8));
         private final JPanel setRows = new JPanel();
         private final List<JTextField> fields = new ArrayList<>();
+        private final ExerciseFeelingPicker feelingPicker = new ExerciseFeelingPicker();
 
         ExerciseRow(Exercise exercise, int number) {
             this.exercise = exercise;
@@ -171,6 +198,7 @@ final class SessionCorrectionDialog extends JDialog {
             setRows.setOpaque(false);
             setRows.setLayout(new BoxLayout(setRows, BoxLayout.Y_AXIS));
             panel.add(setRows, BorderLayout.CENTER);
+            panel.add(feelingPicker, BorderLayout.EAST);
             JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
             actions.setOpaque(false);
             JButton add = Theme.secondaryButton("+ Add set");

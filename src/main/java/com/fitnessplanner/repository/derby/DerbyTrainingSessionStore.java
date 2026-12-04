@@ -2,6 +2,7 @@ package com.fitnessplanner.repository.derby;
 
 import com.fitnessplanner.exception.PlanDataException;
 import com.fitnessplanner.model.ExerciseResult;
+import com.fitnessplanner.model.ExerciseFeeling;
 import com.fitnessplanner.model.SetResult;
 import com.fitnessplanner.model.TrainingSession;
 import com.fitnessplanner.repository.TrainingSessionStore;
@@ -12,6 +13,8 @@ import java.nio.file.Path;
 import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
 import java.util.Optional;
 
 public final class DerbyTrainingSessionStore implements TrainingSessionStore {
@@ -41,6 +44,14 @@ public final class DerbyTrainingSessionStore implements TrainingSessionStore {
                             set_number INTEGER NOT NULL CHECK (set_number > 0),
                             actual_amount INTEGER NOT NULL CHECK (actual_amount > 0),
                             PRIMARY KEY (session_id, exercise_order, set_number)
+                        )
+                        """);
+                createTable(connection, """
+                        CREATE TABLE training_exercise_feeling (
+                            session_id VARCHAR(128) NOT NULL REFERENCES training_session ON DELETE CASCADE,
+                            exercise_order INTEGER NOT NULL,
+                            feeling VARCHAR(32) NOT NULL,
+                            PRIMARY KEY (session_id, exercise_order)
                         )
                         """);
             }
@@ -77,6 +88,7 @@ public final class DerbyTrainingSessionStore implements TrainingSessionStore {
                 insert.setInt(4, session.getDayNumber());
                 insert.executeUpdate();
                 insertSets(connection, session);
+                insertFeelings(connection, session);
                 connection.commit();
             } catch (SQLException | RuntimeException e) {
                 rollback(connection, e);
@@ -111,6 +123,22 @@ public final class DerbyTrainingSessionStore implements TrainingSessionStore {
                     insert.setInt(7, set.getActualAmount());
                     insert.addBatch();
                 }
+            }
+            insert.executeBatch();
+        }
+    }
+
+    private static void insertFeelings(Connection connection, TrainingSession session) throws SQLException {
+        try (PreparedStatement insert = connection.prepareStatement(
+                "INSERT INTO training_exercise_feeling VALUES (?, ?, ?)")) {
+            int position = 0;
+            for (ExerciseResult exercise : session.getResults()) {
+                position++;
+                if (exercise.getFeeling() == null) continue;
+                insert.setString(1, session.getSessionId());
+                insert.setInt(2, position);
+                insert.setString(3, exercise.getFeeling().name());
+                insert.addBatch();
             }
             insert.executeBatch();
         }
@@ -161,6 +189,14 @@ public final class DerbyTrainingSessionStore implements TrainingSessionStore {
 
     private static List<ExerciseResult> readExercises(Connection connection, String id)
             throws SQLException {
+        Map<Integer, ExerciseFeeling> feelings = new HashMap<>();
+        try (PreparedStatement query = connection.prepareStatement(
+                "SELECT exercise_order, feeling FROM training_exercise_feeling WHERE session_id = ?")) {
+            query.setString(1, id);
+            try (ResultSet rows = query.executeQuery()) {
+                while (rows.next()) feelings.put(rows.getInt(1), ExerciseFeeling.valueOf(rows.getString(2)));
+            }
+        }
         try (PreparedStatement query = connection.prepareStatement("""
                 SELECT exercise_order, exercise_id, exercise_name, unit, set_number, actual_amount
                 FROM training_set WHERE session_id = ? ORDER BY exercise_order, set_number
@@ -179,7 +215,8 @@ public final class DerbyTrainingSessionStore implements TrainingSessionStore {
                         sets.add(new SetResult(rows.getInt(5), rows.getInt(6)));
                         hasRow = rows.next();
                     } while (hasRow && rows.getInt(1) == position);
-                    exercises.add(new ExerciseResult(exerciseId, name, unit, sets));
+                    exercises.add(new ExerciseResult(exerciseId, name, unit, sets,
+                            feelings.get(position)));
                 }
             }
             return exercises;

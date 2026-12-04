@@ -3,6 +3,7 @@ package com.fitnessplanner.repository.file;
 import com.fitnessplanner.exception.PlanDataException;
 import com.fitnessplanner.exception.InvalidInputException;
 import com.fitnessplanner.model.ExerciseResult;
+import com.fitnessplanner.model.ExerciseFeeling;
 import com.fitnessplanner.model.SetResult;
 import com.fitnessplanner.model.TrainingSession;
 import com.fitnessplanner.repository.TrainingSessionStore;
@@ -59,6 +60,9 @@ public final class FileTrainingSessionStore implements TrainingSessionStore {
             values.setProperty(prefix + "id", result.getExerciseId());
             values.setProperty(prefix + "name", result.getExerciseName());
             values.setProperty(prefix + "unit", result.getUnit());
+            if (result.getFeeling() != null) {
+                values.setProperty(prefix + "feeling", result.getFeeling().name());
+            }
             values.setProperty(prefix + "sets.count", Integer.toString(result.getSets().size()));
             for (int j = 0; j < result.getSets().size(); j++) {
                 values.setProperty(prefix + "set." + j + ".amount",
@@ -153,8 +157,10 @@ public final class FileTrainingSessionStore implements TrainingSessionStore {
                 for (int j = 0; j < setCount; j++) {
                     sets.add(new SetResult(j + 1, positive(values, prefix + "set." + j + ".amount")));
                 }
+                String feeling = values.getProperty(prefix + "feeling");
                 results.add(new ExerciseResult(required(values, prefix + "id"),
-                        required(values, prefix + "name"), required(values, prefix + "unit"), sets));
+                        required(values, prefix + "name"), required(values, prefix + "unit"), sets,
+                        feeling == null ? null : ExerciseFeeling.valueOf(feeling)));
             }
             return new TrainingSession(id, date, planId, dayNumber, results);
         } catch (IOException | IllegalArgumentException | DateTimeParseException | InvalidInputException e) {

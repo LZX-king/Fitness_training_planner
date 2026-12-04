@@ -6,6 +6,7 @@ import com.fitnessplanner.gui.AppContext;
 import com.fitnessplanner.gui.ScreenNavigator;
 import com.fitnessplanner.gui.Theme;
 import com.fitnessplanner.model.Exercise;
+import com.fitnessplanner.model.ExerciseFeeling;
 import com.fitnessplanner.model.PlanDay;
 import com.fitnessplanner.model.TrainingPlan;
 import com.fitnessplanner.model.TrainingSession;
@@ -58,6 +59,7 @@ public final class LogScreen extends ScreenPanel {
     private final JPanel entryList = new JPanel();
     private final List<ExerciseInput> entries = new ArrayList<>();
     private final Map<String, List<List<String>>> drafts = new LinkedHashMap<>();
+    private final Map<String, Map<String, ExerciseFeeling>> feelingDrafts = new HashMap<>();
     private final Map<String, Set<String>> homeChecks = new HashMap<>();
     private final Map<String, Set<String>> autoFilled = new HashMap<>();
     private String currentDraftKey;
@@ -302,6 +304,7 @@ public final class LogScreen extends ScreenPanel {
         }
         currentDraftKey = plan.getId() + ":" + day.getDayNumber();
         List<List<String>> values = draftRows(currentDraftKey, day);
+        Map<String, ExerciseFeeling> feelings = feelingDrafts.getOrDefault(currentDraftKey, Map.of());
         Set<String> marked = homeChecks.getOrDefault(currentDraftKey, Set.of());
         Set<String> generated = autoFilled.computeIfAbsent(currentDraftKey,
                 ignored -> new HashSet<>());
@@ -319,6 +322,7 @@ public final class LogScreen extends ScreenPanel {
             if (values != null && i < values.size()) {
                 input.restore(values.get(i));
             }
+            input.feelingPicker.select(feelings.get(exercise.getExerciseId()));
         }
         entryList.revalidate();
         entryList.repaint();
@@ -346,6 +350,13 @@ public final class LogScreen extends ScreenPanel {
         List<List<String>> values = new ArrayList<>();
         for (ExerciseInput input : entries) values.add(input.values());
         drafts.put(currentDraftKey, values);
+        Map<String, ExerciseFeeling> feelings = new HashMap<>();
+        for (ExerciseInput input : entries) {
+            if (input.feelingPicker.selected() != null) {
+                feelings.put(input.exercise.getExerciseId(), input.feelingPicker.selected());
+            }
+        }
+        feelingDrafts.put(currentDraftKey, feelings);
     }
 
     private void saveSession() {
@@ -386,7 +397,7 @@ public final class LogScreen extends ScreenPanel {
 
         try {
             TrainingSession session = context.getLogService()
-                    .recordSession(date, day.getDayNumber(), actualSets);
+                    .recordSession(date, day.getDayNumber(), actualSets, readFeelings(actualSets));
             clearActualSets();
             showSavedFeedback(session, day);
         } catch (InvalidInputException | PlanDataException e) {
@@ -427,8 +438,18 @@ public final class LogScreen extends ScreenPanel {
         return actualSets;
     }
 
+    private Map<Integer, ExerciseFeeling> readFeelings(Map<Integer, List<Integer>> actualSets) {
+        Map<Integer, ExerciseFeeling> feelings = new HashMap<>();
+        for (Integer number : actualSets.keySet()) {
+            ExerciseFeeling feeling = entries.get(number - 1).feelingPicker.selected();
+            if (feeling != null) feelings.put(number, feeling);
+        }
+        return feelings;
+    }
+
     private void clearActualSets() {
         drafts.remove(currentDraftKey);
+        feelingDrafts.remove(currentDraftKey);
         homeChecks.remove(currentDraftKey);
         autoFilled.remove(currentDraftKey);
         currentDraftKey = null;
@@ -453,6 +474,7 @@ public final class LogScreen extends ScreenPanel {
         private final JPanel panel = new JPanel(new BorderLayout(0, 8));
         private final JPanel setRows = new JPanel();
         private final List<JTextField> fields = new ArrayList<>();
+        private final ExerciseFeelingPicker feelingPicker = new ExerciseFeelingPicker();
 
         ExerciseInput(Exercise exercise, int number) {
             this.exercise = exercise;
@@ -470,6 +492,7 @@ public final class LogScreen extends ScreenPanel {
             setRows.setOpaque(false);
             setRows.setLayout(new BoxLayout(setRows, BoxLayout.Y_AXIS));
             panel.add(setRows, BorderLayout.CENTER);
+            panel.add(feelingPicker, BorderLayout.EAST);
             JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
             actions.setOpaque(false);
             JButton add = Theme.secondaryButton("+ Add set");

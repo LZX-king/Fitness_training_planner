@@ -3,6 +3,7 @@ package com.fitnessplanner.gui.screens;
 import com.fitnessplanner.gui.AppContext;
 import com.fitnessplanner.gui.ScreenNavigator;
 import com.fitnessplanner.model.SelectedPlan;
+import com.fitnessplanner.model.ExerciseFeeling;
 import com.fitnessplanner.repository.derby.DerbyPlanRepository;
 import com.fitnessplanner.repository.derby.DerbyPlanSelectionStore;
 import com.fitnessplanner.repository.derby.DerbyTrainingSessionStore;
@@ -13,6 +14,7 @@ import org.junit.Test;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JSpinner;
+import javax.swing.JToggleButton;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
@@ -56,6 +58,9 @@ public class LogScreenEditingTest {
             setFields.get(0).setText("12");
             setFields.get(1).setText("10");
             setFields.get(2).setText("8");
+            JToggleButton feeling = findFeelingButton(screen, "Good challenge");
+            assertNotNull(feeling);
+            feeling.doClick();
             JComboBox<?> dayBox = find(screen, JComboBox.class);
             assertNotNull(dayBox);
             dayBox.setSelectedIndex(1);
@@ -84,6 +89,8 @@ public class LogScreenEditingTest {
         assertEquals(1, sessions.findAll().size());
         assertEquals(List.of(12, 10, 8), sessions.findAll().get(0).getResults().get(0)
                 .getSets().stream().map(set -> set.getActualAmount()).toList());
+        assertEquals(ExerciseFeeling.CHALLENGING,
+                sessions.findAll().get(0).getResults().get(0).getFeeling());
         assertTrue(messages.get(0), messages.get(0).contains("First session recorded"));
     }
 
@@ -110,6 +117,17 @@ public class LogScreenEditingTest {
             if (component instanceof JButton button && text.equals(button.getText())) return button;
             if (component instanceof Container child) {
                 JButton found = findButton(child, text);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static JToggleButton findFeelingButton(Container root, String text) {
+        for (Component component : root.getComponents()) {
+            if (component instanceof JToggleButton button && text.equals(button.getText())) return button;
+            if (component instanceof Container child) {
+                JToggleButton found = findFeelingButton(child, text);
                 if (found != null) return found;
             }
         }
