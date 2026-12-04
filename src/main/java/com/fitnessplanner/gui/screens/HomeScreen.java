@@ -18,12 +18,15 @@ import javax.swing.JScrollPane;
 import javax.swing.BorderFactory;
 import javax.swing.JProgressBar;
 import javax.swing.SwingUtilities;
+import javax.swing.Scrollable;
+import javax.swing.JTextArea;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridLayout;
+import java.awt.Rectangle;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -49,7 +52,7 @@ public final class HomeScreen extends ScreenPanel {
     private final JLabel weeklyProgress = new JLabel();
     private final JProgressBar weeklyBar = new JProgressBar(0, 100);
     private final JPanel dayChoices = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
-    private final JPanel exerciseList = new JPanel();
+    private final JPanel exerciseList = new WidthTrackingPanel();
     private final JLabel checklistStatus = new JLabel();
     private final JProgressBar checklistBar = new JProgressBar(0, 100);
     private final JButton recordDayButton = Theme.primaryButton("Record this training day  →");
@@ -72,13 +75,15 @@ public final class HomeScreen extends ScreenPanel {
         left.add(planCard, BorderLayout.NORTH);
         left.add(buildActivityCard(), BorderLayout.CENTER);
 
-        JPanel dashboard = new JPanel(new GridLayout(1, 2, 18, 0));
+        JPanel dashboard = new WidthTrackingPanel();
+        dashboard.setLayout(new GridLayout(1, 2, 18, 0));
         dashboard.setOpaque(false);
         dashboard.setPreferredSize(new Dimension(0, 740));
         dashboard.add(left);
         dashboard.add(buildChecklistCard());
         JScrollPane scroll = new JScrollPane(dashboard);
         scroll.setBorder(BorderFactory.createEmptyBorder());
+        scroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
         scroll.getVerticalScrollBar().setUnitIncrement(18);
         add(scroll, BorderLayout.CENTER);
     }
@@ -140,6 +145,7 @@ public final class HomeScreen extends ScreenPanel {
         exerciseList.setLayout(new BoxLayout(exerciseList, BoxLayout.Y_AXIS));
         exerciseScroll = new JScrollPane(exerciseList);
         exerciseScroll.setBorder(BorderFactory.createEmptyBorder());
+        exerciseScroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
         exerciseScroll.getViewport().setBackground(Theme.SURFACE);
         exerciseScroll.getVerticalScrollBar().setUnitIncrement(16);
         card.add(exerciseScroll, BorderLayout.CENTER);
@@ -294,9 +300,24 @@ public final class HomeScreen extends ScreenPanel {
                 navigator.syncHomeChecklist(currentPlan.getId(), day.getDayNumber(), Set.copyOf(checked));
                 refreshChecklist();
             });
-            JLabel detail = new JLabel("<html><b>" + exercise.getName() + "</b><br>"
-                    + exercise.getDosage() + "</html>");
-            detail.setFont(Theme.font(Font.PLAIN, 12));
+            JPanel detail = new JPanel(new BorderLayout(0, 2));
+            detail.setOpaque(false);
+            JTextArea name = new JTextArea(exercise.getName());
+            name.setEditable(false);
+            name.setOpaque(false);
+            name.setLineWrap(true);
+            name.setWrapStyleWord(true);
+            name.setFont(Theme.font(Font.BOLD, 13));
+            detail.add(name, BorderLayout.NORTH);
+            JTextArea dosage = new JTextArea(exercise.getDosage());
+            dosage.setEditable(false);
+            dosage.setOpaque(false);
+            dosage.setLineWrap(true);
+            dosage.setWrapStyleWord(true);
+            dosage.setFont(Theme.font(Font.PLAIN, 12));
+            detail.add(dosage, BorderLayout.CENTER);
+            detail.setMinimumSize(new Dimension(0, 0));
+            detail.setPreferredSize(new Dimension(100, 42));
             row.add(detail, BorderLayout.CENTER);
             row.add(marker, BorderLayout.EAST);
             exerciseList.add(row);
@@ -327,5 +348,17 @@ public final class HomeScreen extends ScreenPanel {
         weeklyProgress.setText("This week (Mon-Sun): " + completedDays + " / "
                 + currentPlan.getDaysPerWeek() + " training days for current plan");
         weeklyBar.setValue(Math.min(100, completedDays * 100 / currentPlan.getDaysPerWeek()));
+    }
+
+    private static final class WidthTrackingPanel extends JPanel implements Scrollable {
+        @Override public Dimension getPreferredScrollableViewportSize() { return getPreferredSize(); }
+        @Override public int getScrollableUnitIncrement(Rectangle visibleRect, int orientation, int direction) {
+            return 18;
+        }
+        @Override public int getScrollableBlockIncrement(Rectangle visibleRect, int orientation, int direction) {
+            return Math.max(18, visibleRect.height - 18);
+        }
+        @Override public boolean getScrollableTracksViewportWidth() { return true; }
+        @Override public boolean getScrollableTracksViewportHeight() { return false; }
     }
 }
