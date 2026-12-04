@@ -91,6 +91,7 @@ public final class LogScreen extends ScreenPanel {
 
     @Override
     public void onShow() {
+        clearSavedResult();
         TrainingPlan selected;
         try {
             selected = context.getLogService().getSelectedPlan();
@@ -161,6 +162,13 @@ public final class LogScreen extends ScreenPanel {
         controls.add(dateLabel);
         dateSpinner.setEditor(new JSpinner.DateEditor(dateSpinner, "yyyy-MM-dd"));
         dateSpinner.setPreferredSize(new Dimension(120, 28));
+        dateSpinner.addChangeListener(e -> clearSavedResult());
+        ((JSpinner.DateEditor) dateSpinner.getEditor()).getTextField().getDocument()
+                .addDocumentListener(new DocumentListener() {
+                    public void insertUpdate(DocumentEvent e) { clearSavedResult(); }
+                    public void removeUpdate(DocumentEvent e) { clearSavedResult(); }
+                    public void changedUpdate(DocumentEvent e) { clearSavedResult(); }
+                });
         controls.add(dateSpinner);
         JButton today = Theme.secondaryButton("Today");
         today.addActionListener(e -> dateSpinner.setValue(new Date()));
@@ -170,7 +178,10 @@ public final class LogScreen extends ScreenPanel {
         dayLabel.setForeground(Theme.TEXT);
         controls.add(dayLabel);
         dayBox.setPreferredSize(new Dimension(280, 28));
-        dayBox.addActionListener(e -> reloadTable());
+        dayBox.addActionListener(e -> {
+            clearSavedResult();
+            reloadTable();
+        });
         controls.add(dayBox);
 
         JTextArea inputHint = new JTextArea("Actions marked done on Home start with their planned sets and amounts. Edit them to match what you actually did, then save. Blank exercises are skipped; drafts stay when switching training days.", 2, 1);
@@ -546,5 +557,12 @@ public final class LogScreen extends ScreenPanel {
         viewSavedButton.setVisible(false);
         statusMessage.setText(text);
         statusMessage.setForeground(success ? Theme.ACCENT : Theme.DANGER);
+    }
+
+    private void clearSavedResult() {
+        savedSessionId = null;
+        feedbackCard.setVisible(false);
+        viewSavedButton.setVisible(false);
+        statusMessage.setText(" ");
     }
 }

@@ -12,6 +12,7 @@ import org.junit.Test;
 
 import javax.swing.JButton;
 import javax.swing.JComboBox;
+import javax.swing.JSpinner;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
@@ -20,6 +21,7 @@ import java.awt.Container;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Date;
 
 import static org.junit.Assert.*;
 
@@ -70,6 +72,13 @@ public class LogScreenEditingTest {
             JButton viewSaved = findButton(screen, "View saved session");
             assertNotNull(viewSaved);
             assertTrue(viewSaved.isVisible());
+            JSpinner dateSpinner = find(screen, JSpinner.class);
+            assertNotNull(dateSpinner);
+            Date current = (Date) dateSpinner.getValue();
+            dateSpinner.setValue(new Date(current.getTime() - 86_400_000L));
+            assertFalse(viewSaved.isVisible());
+            assertFalse(findFeedbackText(screen).isEmpty());
+            assertFalse(findFeedbackCard(screen).isVisible());
         });
 
         assertEquals(1, sessions.findAll().size());
@@ -119,5 +128,19 @@ public class LogScreenEditingTest {
             }
         }
         return "";
+    }
+
+    private static javax.swing.JPanel findFeedbackCard(Container root) {
+        for (Component component : root.getComponents()) {
+            if (component instanceof JTextArea area
+                    && area.getText().contains("First session recorded")) {
+                return (javax.swing.JPanel) area.getParent();
+            }
+            if (component instanceof Container child) {
+                javax.swing.JPanel found = findFeedbackCard(child);
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
 }
