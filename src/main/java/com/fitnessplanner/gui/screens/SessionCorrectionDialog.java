@@ -215,7 +215,7 @@ final class SessionCorrectionDialog extends JDialog {
             actions.add(add);
             actions.add(remove);
             panel.add(actions, BorderLayout.SOUTH);
-            addSet("");
+            for (int set = 0; set < exercise.getSets(); set++) addSet("");
         }
 
         void addSet(String value) {
@@ -232,10 +232,9 @@ final class SessionCorrectionDialog extends JDialog {
         }
 
         void restore(List<String> values) {
-            for (int i = 0; i < values.size(); i++) {
-                if (i == 0) fields.get(0).setText(values.get(0));
-                else addSet(values.get(i));
-            }
+            fields.clear();
+            setRows.removeAll();
+            for (String value : values.isEmpty() ? List.of("") : values) addSet(value);
         }
 
         List<String> values() {

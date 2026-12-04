@@ -15,6 +15,7 @@ import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JSpinner;
 import javax.swing.JToggleButton;
+import javax.swing.JPanel;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
@@ -48,10 +49,14 @@ public class LogScreenEditingTest {
                 public void showScreen(Screen next) { }
             });
             screen.onShow();
+            assertEquals(3, firstExerciseFields(screen).size());
             JButton addSet = findButton(screen, "+ Add set");
             assertNotNull(addSet);
             addSet.doClick();
-            addSet.doClick();
+            assertEquals(4, firstExerciseFields(screen).size());
+            JButton removeSet = findButton(screen, "Remove last set");
+            removeSet.doClick();
+            assertEquals(3, firstExerciseFields(screen).size());
             List<JTextField> setFields = new ArrayList<>();
             collectSetFields(screen, setFields);
             assertTrue(setFields.size() >= 3);
@@ -70,9 +75,12 @@ public class LogScreenEditingTest {
             assertEquals("12", setFields.get(0).getText());
             assertEquals("10", setFields.get(1).getText());
             assertEquals("8", setFields.get(2).getText());
+            assertEquals(3, firstExerciseFields(screen).size());
             JButton save = findButton(screen, "Save session");
             assertNotNull(save);
             save.doClick();
+            assertEquals(3, firstExerciseFields(screen).size());
+            assertEquals("", firstExerciseFields(screen).get(0).getText());
             messages.add(findFeedbackText(screen));
             JButton viewSaved = findButton(screen, "View saved session");
             assertNotNull(viewSaved);
@@ -98,6 +106,19 @@ public class LogScreenEditingTest {
         for (Component component : root.getComponents()) {
             if (component instanceof JTextField field && field.getColumns() == 7) fields.add(field);
             if (component instanceof Container child) collectSetFields(child, fields);
+        }
+    }
+
+    private static List<JTextField> firstExerciseFields(LogScreen screen) {
+        try {
+            var field = LogScreen.class.getDeclaredField("entryList");
+            field.setAccessible(true);
+            JPanel list = (JPanel) field.get(screen);
+            List<JTextField> fields = new ArrayList<>();
+            collectSetFields((Container) list.getComponent(0), fields);
+            return fields;
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
         }
     }
 
